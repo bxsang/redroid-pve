@@ -119,6 +119,8 @@ COPY shims/holtdroid-iptables-restore /shims/holtdroid-iptables-restore
 COPY --from=base /system/build.prop /work/system/build.prop
 COPY --from=base /vendor/build.prop /work/vendor/build.prop
 COPY --from=base /odm/etc/build.prop /work/odm/etc/build.prop
+COPY --from=base /init.environ.rc /work/init.environ.rc
+COPY --from=base /system/etc/cgroups.json /work/system/etc/cgroups.json
 COPY --from=base /vendor/bin/gpu_config.sh /work/vendor/bin/gpu_config.sh
 COPY --from=base /system/etc/mkshrc /work/system/etc/mkshrc
 COPY --from=base /system/etc/init/ /work/system/etc/init/
@@ -143,6 +145,12 @@ RUN set -eux; \
       "ro.dalvik.vm.native.bridge=${BRIDGE_VAL}" \
       "persist.sys.fuse.bpf.override=false"; \
     sh /rc/patch-rc.sh /work; \
+    cat /rc/pve-init-environ.append >> init.environ.rc; \
+    sed -i 's/"MaxActivationDepth": 3/"MaxActivationDepth": 0/' system/etc/cgroups.json; \
+    sed -i 's/^    rlimit memlock unlimited unlimited$/    rlimit memlock 8388608 8388608/' system/etc/init/keystore2.rc; \
+    grep -q 'symlink /dev/pts/ptmx /dev/ptmx' init.environ.rc; \
+    grep -q '"MaxActivationDepth": 0' system/etc/cgroups.json; \
+    grep -q '    rlimit memlock 8388608 8388608' system/etc/init/keystore2.rc; \
     sed "s/@GRALLOC@/${GRALLOC}/g" /rc/pve-gpu-config.sh > vendor/bin/gpu_config.sh; \
     grep -q "^DEFAULT_GRALLOC=\"${GRALLOC}\"\$" vendor/bin/gpu_config.sh; \
     if ! grep -q 'stty -tostop' system/etc/mkshrc; then \
@@ -156,6 +164,8 @@ RUN set -eux; \
     cp -a system/system_ext/etc/init/. /out/system/system_ext/etc/init/; \
     cp -a vendor/etc/init/. /out/vendor/etc/init/; \
     cp system/build.prop /out/system/build.prop; \
+    cp init.environ.rc /out/init.environ.rc; \
+    cp system/etc/cgroups.json /out/system/etc/cgroups.json; \
     cp vendor/build.prop /out/vendor/build.prop; \
     cp odm/etc/build.prop /out/odm/etc/build.prop; \
     cp vendor/bin/gpu_config.sh /out/vendor/bin/gpu_config.sh; \
@@ -233,6 +243,8 @@ COPY --from=patch-stage --chown=0:0 /out/system/etc/init/ /system/etc/init/
 COPY --from=patch-stage --chown=0:0 /out/system/system_ext/etc/init/ /system/system_ext/etc/init/
 COPY --from=patch-stage --chown=0:0 /out/vendor/etc/init/ /vendor/etc/init/
 COPY --from=patch-stage --chown=0:0 /out/system/build.prop /system/build.prop
+COPY --from=patch-stage --chown=0:0 /out/init.environ.rc /init.environ.rc
+COPY --from=patch-stage --chown=0:0 /out/system/etc/cgroups.json /system/etc/cgroups.json
 COPY --from=patch-stage --chown=0:0 /out/vendor/build.prop /vendor/build.prop
 COPY --from=patch-stage --chown=0:0 /out/odm/etc/build.prop /odm/etc/build.prop
 COPY --from=patch-stage --chown=0:0 /out/system/etc/mkshrc /system/etc/mkshrc

@@ -68,6 +68,18 @@ sudo pve-create-redroid 205 192.168.100.205/24 192.168.100.1 6 6144 1024 32 \
 5. **GApps / Play 商店**：确认 `pm path com.google.android.gms` 与 `pm path com.android.vending` 正常，登录 Google 账号后可从 Play 商店安装应用。
 6. **KitsuneMagisk Next**：确认 `pm path io.github.jordan231111.magisk` 与 `/sbin/magisk -v` 正常，重启 CT 后验证守护进程恢复；**Zygisk 在无 SELinux 的 Android 16 容器上属实验性特性，需单独实测模块注入情况**。
 
+## v0.1.1 启动修复（PTY / cgroup / memlock）
+
+`a16-v0.1.0-preview` 在 PVE 特权 LXC 上卡在 early-init：`perform_apex_config --bootstrap` 与 post-fs-data 的 `perform_apex_config` 调用 `linkerconfig` 时日志报 `linkerconfig terminated by exit(255)`（约 1 秒后），随后 `keystore2` 因 `libandroidicu.so` 无法链接而 4 次崩溃触发 `InitFatalReboot`。
+
+根因：LXC 启动时在 `/dev/ptmx` 上挂了一份指向 LXC 自己 devpts（`newinstance`）的 bind mount；Android 16 的 first-stage init 又在 `/dev/pts` 上叠挂了第二个 devpts。特权 LXC 有 CAP_SYS_ADMIN，所以这次 mount 成功，`/dev/ptmx` 仍指向旧实例，新分配的 pty slave 不出现在 `/dev/pts` 里。`init` 的 `logwrap_fork_execvp`（只有 `linkerconfig` 走它；`exec` 服务不走）在子进程 `open("/dev/pts/N")` 失败后 `_exit(-1)`，父进程 poll 1 秒超时后读到 exit(255)，因此 `linkerconfig` 从未执行，`/linkerconfig/*/ld.config.txt` 一直是 init.rc 写入的 1 字节占位 `#`。
+
+修复（已进 `Dockerfile` patch-stage，也可用 `build/android-16/tools/patch-template-v0.1.1.pl` 直接流式修补 v0.1.0 模板）：
+
+1. `/init.environ.rc` 追加 `on early-init`（在 `init.rc` 自身的 early-init 之前执行）：`umount /dev/ptmx; rm /dev/ptmx; symlink /dev/pts/ptmx /dev/ptmx; chmod 0666 /dev/pts/ptmx`，使 `/dev/ptmx` 与 `/dev/pts` 指向同一个 devpts 实例；对非特权 CT（Android 的 devpts mount 失败）同样安全。
+2. `/system/etc/cgroups.json`：memory controller `MaxActivationDepth` 3 → 0，避免 LXC 已挂 cgroup2 时的 `Device or resource busy` / `Activation of cgroup controller +memory failed`。
+3. `/system/etc/init/keystore2.rc`：`rlimit memlock unlimited unlimited` → `8388608 8388608`，匹配 LXC 宿主 8 MiB 的 memlock hard limit。
+
 ## 已知边界
 
 - 不含本仓库针对 AOSP 13 编译的 `0007`/`0008`（原生 DHCP）、`0010`/`0011`（蜂窝 RIL）、`0012`/`0013`（虚拟 Wi-Fi）及 `0014`/`0015`（`FLAG_SECURE` 绕过）补丁；DHCP 创建检查会正确拒绝此模板，请使用静态 IPv4。
