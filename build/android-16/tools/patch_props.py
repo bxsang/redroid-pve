@@ -191,10 +191,12 @@ def patch_init_rc(text: str) -> str:
         if updated.count(header) != 1:
             raise ValueError("Expected exactly one 'on early-init' in init.rc")
         updated = updated.replace(header, header + PTMX_EARLY_INIT_BLOCK, 1)
-    ptmx_at = updated.index("symlink /dev/pts/ptmx /dev/ptmx")
-    apex_at = updated.index("exec_start apexd-bootstrap")
-    if ptmx_at > apex_at:
-        raise ValueError("PTMX fix must precede apexd-bootstrap in init.rc")
+    apex_marker = "exec_start apexd-bootstrap"
+    if apex_marker in updated:
+        ptmx_at = updated.index("symlink /dev/pts/ptmx /dev/ptmx")
+        apex_at = updated.index(apex_marker)
+        if ptmx_at > apex_at:
+            raise ValueError("PTMX fix must precede apexd-bootstrap in init.rc")
     return updated
 
 

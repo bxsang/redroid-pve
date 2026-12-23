@@ -71,6 +71,7 @@ class BuildA16ToolsTests(unittest.TestCase):
             "    write /proc/sys/kernel/sysrq 0\n"
             "    write /proc/sys/net/core/rmem_max 1048576\n"
             "    mount binder binder /dev/binderfs stats=global\n"
+            "    exec_start apexd-bootstrap\n"
             "    exec_start bpfloader\n"
         )
         out = patch_props.patch_init_rc(raw)
@@ -78,6 +79,10 @@ class BuildA16ToolsTests(unittest.TestCase):
         self.assertIn("write /proc/sys/net/core/rmem_max 1048576", out)
         self.assertIn("mount binder binder /dev/binderfs\n", out)
         self.assertIn("exec_start holtdroid_netbpfload\n", out)
+        self.assertLess(
+            out.index("symlink /dev/pts/ptmx /dev/ptmx"),
+            out.index("exec_start apexd-bootstrap"),
+        )
         self.assertEqual(out, patch_props.patch_init_rc(out))
 
     def test_netd_and_servicemanager_rc_patching(self):
