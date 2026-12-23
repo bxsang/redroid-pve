@@ -1,7 +1,0 @@
-# redroid-pve: pair /dev/ptmx with the devpts mounted at /dev/pts so that
-# init's logwrap PTY children work on privileged LXC (fixes linkerconfig exit 255).
-on early-init
-    umount /dev/ptmx
-    rm /dev/ptmx
-    symlink /dev/pts/ptmx /dev/ptmx
-    chmod 0666 /dev/pts/ptmx

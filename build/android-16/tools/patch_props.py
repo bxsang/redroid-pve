@@ -34,6 +34,19 @@ FALLBACK_BOOTANIM_RC = """service bootanim /system/bin/bootanimation
     task_profiles MaxPerformance
 """
 
+# LXC bind-mounts its own /dev/ptmx (old devpts) while Android 16 first-stage init
+# mounts a second devpts on /dev/pts. On privileged CTs both mounts succeed, so
+# logwrap PTY children (linkerconfig) open /dev/pts/N in the wrong instance and exit
+# 255 after the 1 s poll. Repoint /dev/ptmx at the root of the mounted devpts before
+# any early-init command runs.
+PTMX_EARLY_INIT_BLOCK = """    # redroid-pve: pair /dev/ptmx with the devpts mounted at /dev/pts so that
+    # init's logwrap PTY children work on privileged LXC (fixes linkerconfig exit 255).
+    umount /dev/ptmx
+    rm /dev/ptmx
+    symlink /dev/pts/ptmx /dev/ptmx
+    chmod 0666 /dev/pts/ptmx
+"""
+
 
 def update_props(text: str, updates: dict[str, str | None]) -> str:
     """Set or delete key=value properties idempotently while preserving comments and order."""
@@ -171,6 +184,17 @@ def patch_init_rc(text: str) -> str:
         )
     elif "exec_start holtdroid_netbpfload" not in updated:
         raise ValueError("Expected 'exec_start bpfloader' (or already patched) in init.rc")
+    # Must sit at the very top of init.rc's early-init: appending to init.environ.rc
+    # runs after init.rc:early-init (and after the first linkerconfig failure).
+    if "symlink /dev/pts/ptmx /dev/ptmx" not in updated:
+        header = "on early-init\n"
+        if updated.count(header) != 1:
+            raise ValueError("Expected exactly one 'on early-init' in init.rc")
+        updated = updated.replace(header, header + PTMX_EARLY_INIT_BLOCK, 1)
+    ptmx_at = updated.index("symlink /dev/pts/ptmx /dev/ptmx")
+    apex_at = updated.index("exec_start apexd-bootstrap")
+    if ptmx_at > apex_at:
+        raise ValueError("PTMX fix must precede apexd-bootstrap in init.rc")
     return updated
 
 

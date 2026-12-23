@@ -242,6 +242,9 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn('lxc.cgroup2.devices.allow: a', result)
         self.assertNotIn('lxc.prlimit.nice', result)
         self.assertIn('unprivileged: 0', result)
+        self.assertIn('lxc.mount.auto: proc:rw sys:rw cgroup:rw', result)
+        unprivileged = runtime.render('unprivileged: 1\n', options())
+        self.assertIn('lxc.mount.auto: proc:rw sys:mixed cgroup:rw', unprivileged)
 
     def test_rejects_config_injection_and_custom_hook(self):
         for bad in ['foo\nlxc.hook.pre-start: /bin/sh', 'androidboot.test=$(id)', 'androidboot.test=x;id',

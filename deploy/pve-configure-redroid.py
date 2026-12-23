@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 API_VERSION = 1
-RUNTIME_VERSION = "1.2.2"
+RUNTIME_VERSION = "1.2.3"
 BINDER_FILESYSTEMS = Path("/proc/filesystems")
 BINDER_AUTOLOAD = Path("/etc/modules-load.d/redroid-pve.conf")
 SUBUID_PATH = Path("/etc/subuid")
@@ -396,9 +396,13 @@ def profile(args, unprivileged, extra):
     if args.device_id:
         boot.append("androidboot.device_id=" + args.device_id)
     boot.extend(extra)
+    # Privileged Android 16 (AOSP apexd) creates loop devices and writes
+    # /sys/block/loopN/queue/read_ahead_kb, which fails with sys:mixed (EROFS).
+    # Unprivileged CTs cannot write host sysfs anyway; keep their mixed ro mount.
+    sys_auto = "sys:mixed" if unprivileged else "sys:rw"
     lines = [BEGIN, "cmode: shell", "hookscript: local:snippets/redroid-hook.sh",
              "lxc.apparmor.profile: unconfined", "lxc.cap.drop:", "lxc.cap.drop: sys_boot",
-             "lxc.mount.auto: proc:rw sys:mixed cgroup:rw", "lxc.hook.mount: " + HOOK,
+             f"lxc.mount.auto: proc:rw {sys_auto} cgroup:rw", "lxc.hook.mount: " + HOOK,
              "lxc.init.cmd: " + " ".join(boot), "lxc.autodev: 0",
              "lxc.mount.entry: tmpfs dev tmpfs create=dir,rw,nosuid,size=134217728,mode=755 0 0"]
     if unprivileged:
