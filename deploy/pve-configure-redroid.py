@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 API_VERSION = 1
-RUNTIME_VERSION = "1.2.1"
+RUNTIME_VERSION = "1.2.2"
 BINDER_FILESYSTEMS = Path("/proc/filesystems")
 BINDER_AUTOLOAD = Path("/etc/modules-load.d/redroid-pve.conf")
 SUBUID_PATH = Path("/etc/subuid")
@@ -376,7 +376,11 @@ def network_status(vmid, text, cellular_iface="rmnet0"):
 
 def prepare_unprivileged_devices(device_root=Path("/dev")):
     # /dev/dri also contains directories (by-path); preserve their search bits.
-    for device in (device_root / "kmsg", *(device_root / "dri").glob("*")):
+    dma_heap = device_root / "dma_heap"
+    candidates = [device_root / "kmsg", *(device_root / "dri").glob("*")]
+    if dma_heap.is_dir():
+        candidates.extend(dma_heap.glob("*"))
+    for device in candidates:
         if device.is_char_device():
             device.chmod(0o666)
 
@@ -411,9 +415,8 @@ def profile(args, unprivileged, extra):
         for device in ("fuse", "loop-control", *(f"loop{i}" for i in range(8))):
             lines.append(f"lxc.mount.entry: /dev/{device} dev/{device} none bind,optional,create=file 0 0")
     if args.gpu_mode == "host":
-        for device in ("dri", "dma_heap"):
-            optional = "optional," if device == "dma_heap" else ""
-            lines.append(f"lxc.mount.entry: /dev/{device} dev/{device} none bind,{optional}create=dir 0 0")
+        lines.append("lxc.mount.entry: /dev/dri dev/dri none bind,create=dir 0 0")
+    lines.append("lxc.mount.entry: /dev/dma_heap dev/dma_heap none bind,optional,create=dir 0 0")
     lines.append(END)
     return lines
 

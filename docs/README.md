@@ -11,6 +11,7 @@
 | 调用官方命令、检查 JSON 和错误 | [运行接口](runtime-api.md) |
 | 使用 DHCP、升级对应镜像 | [网络与 DHCP](networking.md) |
 | 排查 WebView / X 浏览器启动崩溃 | [memfd 原因、修复与部署记录](webview-memfd.md) |
+| Android 16 Repack/Overlay 模板（Path B） | [构建、部署与真机验收](android-16-repack.md) |
 | 接入 CloudPhone 或其他管理台 | [集成契约](integrations.md) |
 | 修改、构建、测试和发布 | [开发与发布](development.md) |
 | v0.0.4 镜像、校验和与已知限制 | [中文发布说明](releases/v0.0.4.zh-CN.md)、[English release notes](releases/v0.0.4.en.md) |
@@ -22,7 +23,7 @@
 | 类型 | 当前状态与依据 |
 | --- | --- |
 | 运行接口 | API 1；`pve-configure-redroid --version` |
-| 宿主运行脚本 | 1.2.1；`deploy/VERSION` 与 Python `RUNTIME_VERSION` |
+| 宿主运行脚本 | 1.2.2；`deploy/VERSION` 与 Python `RUNTIME_VERSION` |
 | Android 镜像 | 单独构建和发布；DHCP 要求 network API 1 与 0007、0008 配套补丁，蜂窝要求 0010/0011，Wi-Fi 要求 0012/0013 |
 
 API 1 的旧运行时可能没有 DHCP 或多网络接口，接入方还要检查运行时版本和实际镜像能力。旧的静态网络镜像不会因升级宿主脚本而自动支持新网络特性。

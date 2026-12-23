@@ -1,13 +1,14 @@
 # ReDroid for PVE (redroid-pve)
 
 <p align="center">
-  <b>Native Android 13 (AOSP) Container Solution for Proxmox VE (PVE)</b><br>
+  <b>Native Android 13 / Android 16 Container Solution for Proxmox VE (PVE)</b><br>
   5s Cold Boot · Native LAN IP · Unprivileged Mode Support · Zero Docker Nesting · Instant Snapshots
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License"></a>
-  <a href="https://github.com/hqw700/redroid-pve/releases"><img src="https://img.shields.io/github/v/release/hqw700/redroid-pve?color=brightgreen" alt="Release"></a>
+  <a href="https://github.com/hqw700/redroid-pve"><img src="https://img.shields.io/badge/Fork%20of-hqw700%2Fredroid--pve-purple.svg" alt="Fork of hqw700/redroid-pve"></a>
+  <a href="https://github.com/hqw700/redroid-pve/releases"><img src="https://img.shields.io/github/v/release/hqw700/redroid-pve?label=upstream%20release&color=brightgreen" alt="Upstream Release"></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Language-%E4%B8%AD%E6%96%87-red.svg" alt="Chinese README"></a>
 </p>
 
@@ -17,7 +18,9 @@
 
 ---
 
-See the [maintainer documentation (Chinese)](docs/README.md) for architecture, runtime APIs, native PVE troubleshooting, controller integration, and development/release procedures. Coding agents should read [AGENTS.md](AGENTS.md). The current runtime is API 1 / 1.2.1; image versions are independent. The v0.0.4 template below includes the matching DHCP, cellular, and virtual Wi-Fi patches. Updating the host runtime does not add new network capabilities to an older image.
+> **Fork Notice**: `bxsang/redroid-pve` is an independent fork of [hqw700/redroid-pve](https://github.com/hqw700/redroid-pve). It retains full upstream **Android 13** compatibility and native `pve-create-redroid` defaults (`unprivileged=1`, `gpu_mode=host`), while adding **Android 16 (`x86_64`) Path B repack/overlay template building** (Mesa `26.2.5` Vulkan, Intel Houdini 14 + A16 shim, official Android 16 `x86_64` GApps, KitsuneMagisk Next, Codec2/Opus) and runtime `1.2.2` (`/dev/dma_heap` mounted in both `host` and `guest` modes).
+
+See the [maintainer documentation (Chinese)](docs/README.md) for architecture, runtime APIs, native PVE troubleshooting, [Android 16 Path B repacking](docs/android-16-repack.md), controller integration, and development/release procedures. Coding agents should read [AGENTS.md](AGENTS.md). The current runtime is API 1 / 1.2.2; image versions are independent. The v0.0.4 template below (hosted by upstream) includes the matching DHCP, cellular, and virtual Wi-Fi patches. Updating the host runtime does not add new network capabilities to an older image.
 
 You can also use [ScrcpyOverWebRTC (the CloudPhone console)](https://github.com/hqw700/ScrcpyOverWebRTC) to provision native PVE cloud phones and control them from a browser. See “Provisioning and browser control with CloudPhone” below.
 
@@ -63,7 +66,8 @@ v0.0.4 uses runtime 1.2.0 / API 1. See the [release notes](docs/releases/v0.0.4.
 Clone this repository on your PVE host and run the one-click initializer:
 
 ```bash
-git clone --branch v0.0.4 https://github.com/hqw700/redroid-pve.git /root/redroid-pve
+# Clone this fork (main includes runtime 1.2.2 and remains compatible with upstream Android 13 v0.0.4 templates)
+git clone https://github.com/bxsang/redroid-pve.git /root/redroid-pve
 cd /root/redroid-pve
 ./deploy/install-hooks.sh
 ```
@@ -74,7 +78,7 @@ cd /root/redroid-pve
 > 3. Installs `pve-create-redroid` into `/usr/local/bin`.
 > 4. Loads the kernel's `binder_linux` module, verifies BinderFS and enables loading at boot; fails explicitly if the running kernel lacks support.
 >
-> Runtime 1.2.1 adds removal support. From the complete new bundle, preview with `sudo ./deploy/uninstall-hooks.sh --dry-run`, then omit `--dry-run` to proceed. The v0.0.4 tag above lacks the uninstaller. For older installs use `--legacy --dry-run` first. Any dependent CT, including stopped CTs, blocks removal. See [recovery notes](docs/operations.md#卸载与恢复).
+> Runtime 1.2.1+ adds removal support (this fork's `main` branch includes runtime `1.2.2` and the uninstaller). From the complete new bundle, preview with `sudo ./deploy/uninstall-hooks.sh --dry-run`, then omit `--dry-run` to proceed. The upstream v0.0.4 tag lacks the uninstaller. For older installs use `--legacy --dry-run` first. Any dependent CT, including stopped CTs, blocks removal. See [recovery notes](docs/operations.md#卸载与恢复).
 
 ---
 
@@ -111,6 +115,27 @@ scrcpy -s 192.168.100.201:5555
   <img src="assets/settings_screen.png" width="45%" alt="Android 13 Settings (Unprivileged Mode)" />
   <img src="assets/unprivileged_screen.png" width="45%" alt="Android 13 Launcher (Unprivileged Mode)" />
 </p>
+
+---
+
+### Optional: Android 16 Template Build & Deployment (Path B Repack)
+
+This fork adds [build/mk-pve-template-a16.sh](build/mk-pve-template-a16.sh) and `build/android-16/` to repack `docker.io/redroid/redroid:16.0.0-latest` into an **Android 16 (`x86_64`) PVE LXC template** without compiling full AOSP:
+
+- **Included components**: mainline/PVE kernel compatibility shims (`ashmem`, `uname`, `selinux`, `iptables-restore`, `fuse-bpf`, sysfs DRM fallback), Mesa `26.2.5` Vulkan (`anv` Intel / `radv` AMD), Intel Houdini 14 (`arm64-v8a` + `armeabi-v7a`) + A16 shim, official Android 16 `x86_64` GApps, KitsuneMagisk Next, and Codec2/Opus (`ro.boot.use_redroid_c2=1` + `/dev/dma_heap`).
+- **No proprietary binaries in git**: no `.apk`, `.so`, `.img`, `.7z`, `.vhdx`, or `.tar.zst` files are committed; third-party payloads are downloaded into `out/cache/` at build time with pinned checksums.
+
+```bash
+# 1. Build the Android 16 PVE template (requires Docker buildx and host tools; see docs/android-16-repack.md)
+bash build/mk-pve-template-a16.sh --output out/redroid16_x86_64_pve_template.tar.zst
+
+# 2. On the PVE host: install runtime 1.2.2 and create a Privileged CT (arg 9 = 0) with static IPv4 and host GPU
+sudo ./deploy/install-hooks.sh
+sudo pve-create-redroid 205 192.168.100.205/24 192.168.100.1 6 6144 1024 32 \
+  /var/lib/vz/template/cache/redroid16_x86_64_pve_template.tar.zst 0 host
+```
+
+> **Defaults & Known Boundaries**: Native `pve-create-redroid` defaults remain `unprivileged=1` and `gpu_mode=host`. Android 16 Path B recommends explicit **Privileged LXC (`0`) + static IPv4** (DHCP patches `0007`/`0008` and virtual Wi-Fi patches `0012`/`0013` are not included in Path B yet). The template has been built and statically verified; **real PVE hardware boot verification is still pending**. See [Android 16 Path B repacking docs (Chinese)](docs/android-16-repack.md) for all options and the hardware checklist.
 
 ---
 
@@ -193,6 +218,7 @@ lxc.init.cmd: /init androidboot.hardware=redroid androidboot.redroid_gpu_mode=gu
 | Android Version | API Level | x86_64 | ARM64 | Status |
 | :---: | :---: | :---: | :---: | :---: |
 | **Android 13** | API 33 | ✅ Supported (Unprivileged) | 🔄 Planned | **See v0.0.4 acceptance scope** |
+| **Android 16** | API 36 | 🧪 Fork Path B repack (Privileged + static IP) | 🔄 Planned | Built & statically verified; real PVE boot verification pending ([docs](docs/android-16-repack.md)) |
 | **Android 11** | API 30 | 🔄 Adapting | 🔄 Planned | Best for ultra-low memory |
 | **Android 14** | API 34 | 🔄 Planned | 🔄 Planned | Modern compatibility |
 | **Android 15** | API 35 | ⏳ Evaluating | ⏳ Evaluating | Cutting edge |
@@ -200,6 +226,10 @@ lxc.init.cmd: /init androidboot.hardware=redroid androidboot.redroid_gpu_mode=gu
 ---
 
 ## 7. Building from Source
+
+This fork provides two build paths:
+- **Android 16 (`x86_64`) Path B repack**: repack `redroid:16.0.0-latest` via `build/mk-pve-template-a16.sh` without a full AOSP compile. See [Android 16 Path B repacking docs (Chinese)](docs/android-16-repack.md).
+- **Android 13 (`x86_64`) full AOSP build**:
 
 ```bash
 # 1. Initialize AOSP 13.0.0_r82
@@ -212,7 +242,7 @@ git clone https://github.com/remote-android/redroid-patches.git
 ./redroid-patches/apply-patch.sh .
 
 # 3. Apply redroid-pve unprivileged adaptation patches (unified script with auto-detection & idempotency)
-git clone https://github.com/hqw700/redroid-pve.git
+git clone https://github.com/bxsang/redroid-pve.git
 ./redroid-pve/apply-patch.sh .
 # Note: To revert patches, run: ./redroid-pve/apply-patch.sh -R .
 
@@ -230,10 +260,13 @@ bash ./mk-pve-template.sh redroid13_x86_64_pve_candidate.tar.zst
 
 ---
 
-## 8. License
+## 8. License & Credits
 
 Apache-2.0 License. See [LICENSE](LICENSE).
 ReDroid is an open-source project by [remote-android](https://github.com/remote-android).
+
+- Upstream repository: [hqw700/redroid-pve](https://github.com/hqw700/redroid-pve)
+- Android 16 Path B open-source upstream references: [holtdroid/holtdroid-redroid](https://github.com/holtdroid/holtdroid-redroid), [JasonHuang79/WSA-AOSP16](https://github.com/JasonHuang79/WSA-AOSP16), [Jordan231111/KitsuneMagisk](https://github.com/Jordan231111/KitsuneMagisk), [AmanCode22/waydroidsu](https://github.com/AmanCode22/waydroidsu)
 
 ## Runtime interface for PVE users and controllers (API 1)
 

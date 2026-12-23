@@ -198,15 +198,19 @@ class RuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'dri/by-path').mkdir(parents=True, mode=0o755)
-            for name in ('kmsg', 'dri/renderD128', 'dri/metadata'):
+            (root / 'dma_heap/subdir').mkdir(parents=True, mode=0o755)
+            for name in ('kmsg', 'dri/renderD128', 'dri/metadata', 'dma_heap/system', 'dma_heap/meta'):
                 (root / name).touch(mode=0o640)
             with patch.object(Path, 'is_char_device', autospec=True,
-                              side_effect=lambda path: path.name in ('kmsg', 'renderD128')):
+                              side_effect=lambda path: path.name in ('kmsg', 'renderD128', 'system')):
                 runtime.prepare_unprivileged_devices(root)
             self.assertEqual((root / 'kmsg').stat().st_mode & 0o777, 0o666)
             self.assertEqual((root / 'dri/renderD128').stat().st_mode & 0o777, 0o666)
             self.assertEqual((root / 'dri/by-path').stat().st_mode & 0o777, 0o755)
             self.assertEqual((root / 'dri/metadata').stat().st_mode & 0o777, 0o640)
+            self.assertEqual((root / 'dma_heap/system').stat().st_mode & 0o777, 0o666)
+            self.assertEqual((root / 'dma_heap/subdir').stat().st_mode & 0o777, 0o755)
+            self.assertEqual((root / 'dma_heap/meta').stat().st_mode & 0o777, 0o640)
 
     def test_idempotent_profile_preserves_user_mounts_and_snapshots(self):
         original = 'unprivileged: 1\nfeatures: fuse=1\nlxc.mount.entry: /srv/data data/local/user none bind,create=dir 0 0\n\n[snap_init]\nlxc.init.cmd: /init old=1\n'
@@ -218,6 +222,8 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn('lxc.prlimit.nice: 40', result)
         self.assertIn('/dev/uinput', result)
         self.assertIn('/dev/fuse dev/fuse none bind,optional,create=file', result)
+        self.assertIn('/dev/dma_heap dev/dma_heap none bind,optional,create=dir 0 0', result)
+        self.assertNotIn('/dev/dri dev/dri', result)
         self.assertNotIn('/var/lib/cloudphone', result)
         self.assertNotIn('androidboot.redroid_gpu_node=', result)
 
