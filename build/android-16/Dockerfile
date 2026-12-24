@@ -146,6 +146,8 @@ RUN set -eux; \
     sh /rc/patch-rc.sh /work; \
     grep -q 'symlink /dev/pts/ptmx /dev/ptmx' system/etc/init/hw/init.rc; \
     ! grep -q 'mount sysfs sysfs /sys remount rw nodev' system/etc/init/hw/init.rc; \
+    grep -q 'chmod 0666 /dev/dma_heap/system' vendor/etc/init/redroid.common.rc; \
+    ! grep -q 'chown system system /dev/dma_heap/system' vendor/etc/init/redroid.common.rc; \
     grep -q '"MaxActivationDepth": 0' system/etc/cgroups.json; \
     grep -q '    rlimit memlock 8388608 8388608' system/etc/init/keystore2.rc; \
     sed "s/@GRALLOC@/${GRALLOC}/g" /rc/pve-gpu-config.sh > vendor/bin/gpu_config.sh; \
@@ -168,6 +170,8 @@ RUN set -eux; \
     cp /rc/pve-post-fs-data.sh /out/vendor/bin/post-fs-data.redroid.sh; \
     cp /rc/redroid.c2.sh /out/vendor/bin/redroid.c2.sh; \
     cp /rc/pve-netbpfload.sh /out/system/bin/holtdroid-netbpfload.sh; \
+    cp /rc/app_process.sh /out/system/bin/app_process; \
+    grep -q 'exec /system/bin/app_process64' /out/system/bin/app_process; \
     [ "$(readlink system/bin/iptables-restore)" = iptables ]; \
     [ "$(readlink system/bin/ip6tables-restore)" = iptables ]; \
     ln -s holtdroid-iptables-restore /out/system/bin/iptables-restore; \
@@ -193,7 +197,7 @@ RUN set -eux; \
     chmod 600 /out/vendor/build.prop /out/odm/etc/build.prop; \
     chmod 755 /out/vendor/bin/gpu_config.sh /out/vendor/bin/post-fs-data.redroid.sh /out/vendor/bin/redroid.c2.sh \
               /out/system/bin/holtdroid-netbpfload.sh /out/system/bin/holtdroid-iptables-restore \
-              /out/system/bin/holtdroid-xtables /out/sbin/entrypoint.sh; \
+              /out/system/bin/app_process /out/system/bin/holtdroid-xtables /out/sbin/entrypoint.sh; \
     find /out/system/etc/init /out/system/system_ext/etc/init /out/vendor/etc/init -type d -exec chmod 755 {} +; \
     find /out/system/etc/init /out/system/system_ext/etc/init /out/vendor/etc/init -type f -exec chmod 644 {} +
 

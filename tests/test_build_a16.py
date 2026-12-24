@@ -112,6 +112,35 @@ class BuildA16ToolsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_props.patch_keystore2_rc("service keystore2 /system/bin/keystore2\n    user keystore\n")
 
+    def test_common_rc_patching(self):
+        raw = (
+            "on boot\n"
+            "    write /proc/sys/kernel/sysrq 0\n"
+            "    write /proc/sys/net/ipv4/ip_forward 1\n"
+            "    chmod 0444 /dev/dma_heap/system\n"
+            "    chown system system /dev/dma_heap/system\n"
+        )
+        out = patch_props.patch_common_rc(raw)
+        self.assertNotIn("write /proc/sys/kernel/sysrq", out)
+        self.assertIn("write /proc/sys/net/ipv4/ip_forward 1", out)
+        self.assertIn("chmod 0666 /dev/dma_heap/system\n", out)
+        self.assertNotIn("chmod 0444 /dev/dma_heap/system", out)
+        self.assertNotIn("chown system system /dev/dma_heap/system", out)
+        self.assertEqual(out, patch_props.patch_common_rc(out))
+        with self.assertRaises(ValueError):
+            patch_props.patch_common_rc("on boot\n    start foo\n")
+
+    def test_app_process_wrapper(self):
+        wrapper = ROOT / "build/android-16/rc/app_process.sh"
+        text = wrapper.read_text(encoding="utf-8")
+        self.assertIn("export LD_PRELOAD=/system/lib64/libholtdroid_ashmem.so\n", text)
+        self.assertIn('exec /system/bin/app_process64 "$@"\n', text)
+        syntax = subprocess.run(["sh", "-n", str(wrapper)], capture_output=True, text=True)
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        dockerfile = (ROOT / "build/android-16/Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("cp /rc/app_process.sh /out/system/bin/app_process", dockerfile)
+        self.assertIn("/out/system/bin/app_process /out/system/bin/holtdroid-xtables", dockerfile)
+
     def test_netd_and_servicemanager_rc_patching(self):
         netd = "service netd /system/bin/netd\n    capabilities CHOWN NET_ADMIN\n"
         netd_out = patch_props.patch_netd_rc(netd)

@@ -171,6 +171,33 @@ def strip_non_net_proc_sys_writes(text: str) -> str:
     return "\n".join(out) + "\n"
 
 
+def patch_common_rc(text: str) -> str:
+    """Adapt redroid.common.rc for PVE. Keep /dev/dma_heap/system usable by Codec2.
+
+    /dev/dma_heap is bind-mounted from the PVE host, so the template's
+    `chmod 0444 /dev/dma_heap/system` + `chown system system` degrades the host
+    device itself to read-only (and changes its host owner). Codec2's Opus/AAC
+    encoders then fail buffer allocation with NO_MEMORY. Keep it world-writable
+    instead and leave the host-owned owner untouched.
+    """
+    updated = strip_non_net_proc_sys_writes(text)
+    lines: list[str] = []
+    chmod_0666 = False
+    chmod_0444 = False
+    for line in updated.splitlines():
+        if re.match(r"^\s*chown\s+system\s+system\s+/dev/dma_heap/system(?:\s+#.*)?\s*$", line):
+            continue
+        if re.match(r"^\s*chmod\s+0444\s+/dev/dma_heap/system\s*$", line):
+            line = re.sub(r"^(?P<indent>\s*)chmod\s+0444\s+(/dev/dma_heap/system)\s*$", r"\g<indent>chmod 0666 \2", line)
+            chmod_0444 = True
+        elif re.match(r"^\s*chmod\s+0666\s+/dev/dma_heap/system\s*$", line):
+            chmod_0666 = True
+        lines.append(line)
+    if not chmod_0444 and not chmod_0666:
+        raise ValueError("Expected 'chmod 0444 /dev/dma_heap/system' (or already patched) in redroid.common.rc")
+    return "\n".join(lines) + "\n"
+
+
 def patch_init_rc(text: str) -> str:
     """Adapt Android 16 init.rc for PVE LXC + mainline kernel."""
     updated = strip_non_net_proc_sys_writes(text)
@@ -415,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "common-rc":
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(
-            strip_non_net_proc_sys_writes(args.input.read_text(encoding="utf-8")),
+            patch_common_rc(args.input.read_text(encoding="utf-8")),
             encoding="utf-8",
         )
     elif args.cmd == "netd-rc":
