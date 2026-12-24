@@ -11,6 +11,8 @@ ARG DEBIAN_IMAGE=docker.io/library/debian:trixie-slim@sha256:a29215f6a35e51e22ad
 ARG VULKAN=mesa
 ARG ARM_TRANSLATOR=houdini
 ARG GAPPS=sdk
+ARG LAUNCHER=lawnchair
+ARG BROWSER=chrome
 ARG ROOT_IMPL=kitsune
 ARG CODEC2=on
 ARG GRALLOC=cros
@@ -109,6 +111,8 @@ FROM vulkan-${VULKAN} AS vulkan-selected
 
 FROM --platform=linux/amd64 ${DEBIAN_IMAGE} AS patch-stage
 ARG ARM_TRANSLATOR=houdini
+ARG LAUNCHER=lawnchair
+ARG BROWSER=chrome
 ARG ROOT_IMPL=kitsune
 ARG CODEC2=on
 ARG GRALLOC=cros
@@ -133,6 +137,12 @@ RUN set -eux; \
     if [ "${CODEC2}" = on ]; then cp /rc/pve-c2.rc vendor/etc/init/redroid.c2.rc; fi; \
     if [ "${ROOT_IMPL}" = kitsune ]; then \
       python3 /tools/patch_props.py bootanim-rc --input system/etc/init/bootanim.rc --output system/etc/init/bootanim.rc; \
+    fi; \
+    LAUNCHER_PKG="$( [ "${LAUNCHER}" = lawnchair ] && echo app.lawnchair || true )"; \
+    LAUNCHER_CMP="$( [ "${LAUNCHER}" = lawnchair ] && echo app.lawnchair/app.lawnchair.LawnchairLauncher || true )"; \
+    BROWSER_PKG="$( [ "${BROWSER}" = chrome ] && echo com.android.chrome || true )"; \
+    if [ -n "${LAUNCHER_PKG}${BROWSER_PKG}" ]; then \
+      cp /rc/pve-defaults.rc system/etc/init/pve-defaults.rc; \
     fi; \
     python3 /tools/patch_props.py vendor-props \
       --vendor vendor/build.prop --system system/build.prop --odm odm/etc/build.prop \
@@ -171,6 +181,15 @@ RUN set -eux; \
     cp /rc/pve-post-fs-data.sh /out/vendor/bin/post-fs-data.redroid.sh; \
     cp /rc/redroid.c2.sh /out/vendor/bin/redroid.c2.sh; \
     cp /rc/pve-netbpfload.sh /out/system/bin/holtdroid-netbpfload.sh; \
+    if [ -n "${LAUNCHER_PKG}${BROWSER_PKG}" ]; then \
+      sed \
+        -e "s|@DEFAULT_LAUNCHER_PKG@|${LAUNCHER_PKG}|g" \
+        -e "s|@DEFAULT_LAUNCHER_COMPONENT@|${LAUNCHER_CMP}|g" \
+        -e "s|@DEFAULT_BROWSER_PKG@|${BROWSER_PKG}|g" \
+        /rc/pve-apply-defaults.sh > /out/system/bin/pve-apply-defaults.sh; \
+      ! grep -q '@DEFAULT_' /out/system/bin/pve-apply-defaults.sh; \
+      chmod 755 /out/system/bin/pve-apply-defaults.sh; \
+    fi; \
     [ "$(readlink system/bin/app_process)" = app_process64 ]; \
     cp /rc/app_process.sh /out/system/bin/app_process; \
     grep -q 'exec /system/bin/app_process64' /out/system/bin/app_process; \
@@ -212,11 +231,13 @@ RUN set -eux; \
       find /out/system/lib64 /out/system/lib /out/system/etc/binfmt_misc -type f -exec chmod 644 {} + 2>/dev/null || true; \
       find /out/system/bin -type f -exec chmod 755 {} + 2>/dev/null || true; \
     fi; \
-    if [ -d /in/gapps/system ]; then \
-      cp -a /in/gapps/system/. /out/system/; \
-      find /out/system/product /out/system/system_ext -type d -exec chmod 755 {} + 2>/dev/null || true; \
-      find /out/system/product /out/system/system_ext -type f -exec chmod 644 {} + 2>/dev/null || true; \
-    fi; \
+    for pdir in gapps chrome launcher; do \
+      if [ -d "/in/${pdir}/system" ]; then \
+        cp -a "/in/${pdir}/system/." /out/system/; \
+      fi; \
+    done; \
+    find /out/system/product /out/system/system_ext -type d -exec chmod 755 {} + 2>/dev/null || true; \
+    find /out/system/product /out/system/system_ext -type f -exec chmod 644 {} + 2>/dev/null || true; \
     if [ -d /in/kitsune/system ]; then \
       cp -a /in/kitsune/system/. /out/system/; \
       chmod 755 /out/system/etc/init/magisk; \

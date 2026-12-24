@@ -237,8 +237,95 @@ class BuildA16ToolsTests(unittest.TestCase):
         r_help = subprocess.run(["bash", str(script), "--help"], capture_output=True, text=True)
         self.assertEqual(r_help.returncode, 0, r_help.stderr)
         self.assertIn("--arm-translator", r_help.stdout)
-        r_bad = subprocess.run(["bash", str(script), "--unknown-flag"], capture_output=True, text=True)
-        self.assertNotEqual(r_bad.returncode, 0)
+        self.assertIn("--launcher", r_help.stdout)
+        self.assertIn("--browser", r_help.stdout)
+        for bad_args in (["--unknown-flag"], ["--launcher", "foo"], ["--browser", "foo"]):
+            with self.subTest(bad_args=bad_args):
+                r_bad = subprocess.run(["bash", str(script), *bad_args], capture_output=True, text=True)
+                self.assertNotEqual(r_bad.returncode, 0)
+
+    def test_pve_apply_defaults_script(self):
+        import os
+
+        script = ROOT / "build/android-16/rc/pve-apply-defaults.sh"
+        for sh_bin in ("bash", "sh"):
+            res = subprocess.run([sh_bin, "-n", str(script)], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+
+        dockerfile = (ROOT / "build/android-16/Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("cp /rc/pve-defaults.rc system/etc/init/pve-defaults.rc", dockerfile)
+        self.assertIn("/out/system/bin/pve-apply-defaults.sh", dockerfile)
+        self.assertIn("chmod 755 /out/system/bin/pve-apply-defaults.sh", dockerfile)
+        self.assertIn("for pdir in gapps chrome launcher; do", dockerfile)
+
+        rendered = (
+            script.read_text(encoding="utf-8")
+            .replace("@DEFAULT_LAUNCHER_PKG@", "app.lawnchair")
+            .replace("@DEFAULT_LAUNCHER_COMPONENT@", "app.lawnchair/app.lawnchair.LawnchairLauncher")
+            .replace("@DEFAULT_BROWSER_PKG@", "com.android.chrome")
+        )
+        self.assertNotIn("@DEFAULT_", rendered)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            bin_dir = base / "bin"
+            bin_dir.mkdir()
+            calls_log = base / "calls.log"
+            pm_count = base / "pm.count"
+            marker = base / "state/defaults.applied"
+            runner = base / "pve-apply-defaults.sh"
+            runner.write_text(rendered, encoding="utf-8")
+            runner.chmod(0o755)
+
+            for name, body in (
+                ("pm", f'echo "pm $*" >> "{calls_log}"\nexit 0\n'),
+                ("cmd", f'echo "cmd $*" >> "{calls_log}"\nexit 0\n'),
+                ("am", f'echo "am $*" >> "{calls_log}"\nexit 0\n'),
+                ("log", f'echo "log $*" >> "{calls_log}"\nexit 0\n'),
+            ):
+                tool = bin_dir / name
+                tool.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+                tool.chmod(0o755)
+
+            env = dict(
+                os.environ,
+                PATH=f"{bin_dir}:{os.environ['PATH']}",
+                PVE_DEFAULTS_MARKER=str(marker),
+                PVE_DEFAULTS_MAX_WAIT="3",
+                PVE_DEFAULTS_SLEEP="0",
+            )
+            r1 = subprocess.run(["sh", str(runner)], env=env, capture_output=True, text=True)
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            logged = calls_log.read_text(encoding="utf-8")
+            self.assertIn("cmd role add-role-holder --user 0 android.app.role.HOME app.lawnchair", logged)
+            self.assertIn("cmd package set-home-activity --user 0 app.lawnchair/app.lawnchair.LawnchairLauncher", logged)
+            self.assertIn("am start --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME", logged)
+            self.assertIn("cmd role add-role-holder --user 0 android.app.role.BROWSER com.android.chrome", logged)
+            self.assertEqual(marker.read_text(encoding="utf-8").strip(), "launcher=app.lawnchair;browser=com.android.chrome")
+
+            # Second run must skip all calls when marker matches.
+            calls_log.write_text("", encoding="utf-8")
+            r2 = subprocess.run(["sh", str(runner)], env=env, capture_output=True, text=True)
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+            self.assertEqual(calls_log.read_text(encoding="utf-8"), "")
+
+            # Retry case: fail pm once, succeed on second attempt.
+            marker.unlink()
+            calls_log.write_text("", encoding="utf-8")
+            (bin_dir / "pm").write_text(
+                f'#!/bin/sh\n'
+                f'echo "pm $*" >> "{calls_log}"\n'
+                f'c=0; [ -f "{pm_count}" ] && c=$(cat "{pm_count}")\n'
+                f'c=$((c + 1)); echo "$c" > "{pm_count}"\n'
+                f'[ "$c" -ge 3 ]\n',
+                encoding="utf-8",
+            )
+            (bin_dir / "pm").chmod(0o755)
+            r3 = subprocess.run(["sh", str(runner)], env=env, capture_output=True, text=True)
+            self.assertEqual(r3.returncode, 0, r3.stderr)
+            self.assertTrue(marker.exists())
+            self.assertIn("cmd role add-role-holder --user 0 android.app.role.HOME app.lawnchair", calls_log.read_text(encoding="utf-8"))
+            self.assertIn("cmd role add-role-holder --user 0 android.app.role.BROWSER com.android.chrome", calls_log.read_text(encoding="utf-8"))
 
     def test_pve_gpu_config_sysfs_fallback_and_intel_mapping(self):
         script = ROOT / "build/android-16/rc/pve-gpu-config.sh"

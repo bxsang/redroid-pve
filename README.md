@@ -18,7 +18,7 @@
 
 ---
 
-> **分支说明（Fork）**：`bxsang/redroid-pve` 是基于上游 [hqw700/redroid-pve](https://github.com/hqw700/redroid-pve) 的独立维护分支，在完整保留上游 **Android 13** 支持及原生创建默认值（`unprivileged=1`、`gpu_mode=host`）的基础上，新增了 **Android 16 (`x86_64`) Path B 重打包模板构建**（Mesa `26.2.5` Vulkan、Intel Houdini 14 + A16 兼容桥、官方 Android 16 `x86_64` GApps、KitsuneMagisk Next、Codec2/Opus）及运行时 `1.2.4`（`host`/`guest` 模式均挂载 `/dev/dma_heap`；特权容器保持 `sys:mixed` 并仅放开 `/sys/devices/virtual/block` 读写）。
+> **分支说明（Fork）**：`bxsang/redroid-pve` 是基于上游 [hqw700/redroid-pve](https://github.com/hqw700/redroid-pve) 的独立维护分支，在完整保留上游 **Android 13** 支持及原生创建默认值（`unprivileged=1`、`gpu_mode=host`）的基础上，新增了 **Android 16 (`x86_64`) Path B 重打包模板构建**（Mesa `26.2.5` Vulkan、Intel Houdini 14 + A16 兼容桥、官方 Android 16 `x86_64` GApps、Lawnchair 16 默认桌面、Google Chrome 预装浏览器、KitsuneMagisk Next、Codec2/Opus）及运行时 `1.2.4`（`host`/`guest` 模式均挂载 `/dev/dma_heap`；特权容器保持 `sys:mixed` 并仅放开 `/sys/devices/virtual/block` 读写）。
 
 维护与接手文档见 [文档入口](docs/README.md)，包括架构、运行接口、原生 PVE 排障、[Android 16 Path B 重打包](docs/android-16-repack.md)、管理台接入和开发发布；AI 编程代理先读 [AGENTS.md](AGENTS.md)。当前运行时为 API 1 / 1.2.4，镜像版本独立管理；下方 v0.0.4 模板（由上游发布）已包含配套 DHCP、蜂窝移动网络与虚拟 Wi-Fi 补丁，旧镜像不会因升级宿主运行时而自动获得新网络支持。
 
@@ -123,7 +123,7 @@ scrcpy -s 192.168.100.201:5555
 
 本 fork 新增 [build/mk-pve-template-a16.sh](build/mk-pve-template-a16.sh) 与 `build/android-16/`，无需完整编译 AOSP 即可基于 `docker.io/redroid/redroid:16.0.0-latest` 重打包生成 **Android 16 (`x86_64`) PVE LXC 模板**：
 
-- **内置组件**：主线/PVE 内核兼容垫片（`ashmem`、`uname`、`selinux`、`iptables-restore`、`fuse-bpf`、sysfs DRM 回退）、Mesa `26.2.5` Vulkan（`anv` Intel / `radv` AMD）、Intel Houdini 14（`arm64-v8a` + `armeabi-v7a`）+ A16 兼容桥、Google 官方 Android 16 `x86_64` GApps、KitsuneMagisk Next 以及 Codec2/Opus（`ro.boot.use_redroid_c2=1` + `/dev/dma_heap`）。
+- **内置组件**：主线/PVE 内核兼容垫片（`ashmem`、`uname`、`selinux`、`iptables-restore`、`fuse-bpf`、sysfs DRM 回退）、Mesa `26.2.5` Vulkan（`anv` Intel / `radv` AMD）、Intel Houdini 14（`arm64-v8a` + `armeabi-v7a`）+ A16 兼容桥、Google 官方 Android 16 `x86_64` GApps、Lawnchair 16（默认桌面）、Google Chrome（`x86_64`，默认浏览器）、KitsuneMagisk Next 以及 Codec2/Opus（`ro.boot.use_redroid_c2=1` + `/dev/dma_heap`）。
 - **无专有二进制入库**：仓库不提交任何 `.apk`/`.so`/`.img`/`.7z`/`.vhdx`/`.tar.zst`，构建时按固定校验值下载到 `out/cache/`。
 
 ```bash
@@ -275,7 +275,7 @@ bash ./mk-pve-template.sh redroid13_x86_64_pve_candidate.tar.zst
 ReDroid 是 [remote-android](https://github.com/remote-android) 组织的开源项目，遵循其官方许可协议。
 
 - 上游仓库：[hqw700/redroid-pve](https://github.com/hqw700/redroid-pve)
-- Android 16 Path B 参考的开源项目：[holtdroid/holtdroid-redroid](https://github.com/holtdroid/holtdroid-redroid)、[JasonHuang79/WSA-AOSP16](https://github.com/JasonHuang79/WSA-AOSP16)、[Jordan231111/KitsuneMagisk](https://github.com/Jordan231111/KitsuneMagisk)、[AmanCode22/waydroidsu](https://github.com/AmanCode22/waydroidsu)
+- Android 16 Path B 参考的开源项目：[holtdroid/holtdroid-redroid](https://github.com/holtdroid/holtdroid-redroid)、[JasonHuang79/WSA-AOSP16](https://github.com/JasonHuang79/WSA-AOSP16)、[LawnchairLauncher/lawnchair](https://github.com/LawnchairLauncher/lawnchair)、[Jordan231111/KitsuneMagisk](https://github.com/Jordan231111/KitsuneMagisk)、[AmanCode22/waydroidsu](https://github.com/AmanCode22/waydroidsu)
 
 ## 面向原生 PVE 和管理台的统一运行接口（API 1）
 

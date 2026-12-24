@@ -1,0 +1,2 @@
+on property:sys.boot_completed=1
+    exec_background - root root -- /system/bin/sh /system/bin/pve-apply-defaults.sh

@@ -18,7 +18,7 @@
 
 ---
 
-> **Fork Notice**: `bxsang/redroid-pve` is an independent fork of [hqw700/redroid-pve](https://github.com/hqw700/redroid-pve). It retains full upstream **Android 13** compatibility and native `pve-create-redroid` defaults (`unprivileged=1`, `gpu_mode=host`), while adding **Android 16 (`x86_64`) Path B repack/overlay template building** (Mesa `26.2.5` Vulkan, Intel Houdini 14 + A16 shim, official Android 16 `x86_64` GApps, KitsuneMagisk Next, Codec2/Opus) and runtime `1.2.4` (`/dev/dma_heap` mounted in both `host` and `guest` modes; privileged CTs keep `sys:mixed` and narrowly bind-mount `/sys/devices/virtual/block` RW).
+> **Fork Notice**: `bxsang/redroid-pve` is an independent fork of [hqw700/redroid-pve](https://github.com/hqw700/redroid-pve). It retains full upstream **Android 13** compatibility and native `pve-create-redroid` defaults (`unprivileged=1`, `gpu_mode=host`), while adding **Android 16 (`x86_64`) Path B repack/overlay template building** (Mesa `26.2.5` Vulkan, Intel Houdini 14 + A16 shim, official Android 16 `x86_64` GApps, Lawnchair 16 default launcher, Google Chrome browser, KitsuneMagisk Next, Codec2/Opus) and runtime `1.2.4` (`/dev/dma_heap` mounted in both `host` and `guest` modes; privileged CTs keep `sys:mixed` and narrowly bind-mount `/sys/devices/virtual/block` RW).
 
 See the [maintainer documentation (Chinese)](docs/README.md) for architecture, runtime APIs, native PVE troubleshooting, [Android 16 Path B repacking](docs/android-16-repack.md), controller integration, and development/release procedures. Coding agents should read [AGENTS.md](AGENTS.md). The current runtime is API 1 / 1.2.4; image versions are independent. The v0.0.4 template below (hosted by upstream) includes the matching DHCP, cellular, and virtual Wi-Fi patches. Updating the host runtime does not add new network capabilities to an older image.
 
@@ -122,7 +122,7 @@ scrcpy -s 192.168.100.201:5555
 
 This fork adds [build/mk-pve-template-a16.sh](build/mk-pve-template-a16.sh) and `build/android-16/` to repack `docker.io/redroid/redroid:16.0.0-latest` into an **Android 16 (`x86_64`) PVE LXC template** without compiling full AOSP:
 
-- **Included components**: mainline/PVE kernel compatibility shims (`ashmem`, `uname`, `selinux`, `iptables-restore`, `fuse-bpf`, sysfs DRM fallback), Mesa `26.2.5` Vulkan (`anv` Intel / `radv` AMD), Intel Houdini 14 (`arm64-v8a` + `armeabi-v7a`) + A16 shim, official Android 16 `x86_64` GApps, KitsuneMagisk Next, and Codec2/Opus (`ro.boot.use_redroid_c2=1` + `/dev/dma_heap`).
+- **Included components**: mainline/PVE kernel compatibility shims (`ashmem`, `uname`, `selinux`, `iptables-restore`, `fuse-bpf`, sysfs DRM fallback), Mesa `26.2.5` Vulkan (`anv` Intel / `radv` AMD), Intel Houdini 14 (`arm64-v8a` + `armeabi-v7a`) + A16 shim, official Android 16 `x86_64` GApps, Lawnchair 16 (default launcher), Google Chrome (`x86_64`, default browser), KitsuneMagisk Next, and Codec2/Opus (`ro.boot.use_redroid_c2=1` + `/dev/dma_heap`).
 - **No proprietary binaries in git**: no `.apk`, `.so`, `.img`, `.7z`, `.vhdx`, or `.tar.zst` files are committed; third-party payloads are downloaded into `out/cache/` at build time with pinned checksums.
 
 ```bash
@@ -266,7 +266,7 @@ Apache-2.0 License. See [LICENSE](LICENSE).
 ReDroid is an open-source project by [remote-android](https://github.com/remote-android).
 
 - Upstream repository: [hqw700/redroid-pve](https://github.com/hqw700/redroid-pve)
-- Android 16 Path B open-source upstream references: [holtdroid/holtdroid-redroid](https://github.com/holtdroid/holtdroid-redroid), [JasonHuang79/WSA-AOSP16](https://github.com/JasonHuang79/WSA-AOSP16), [Jordan231111/KitsuneMagisk](https://github.com/Jordan231111/KitsuneMagisk), [AmanCode22/waydroidsu](https://github.com/AmanCode22/waydroidsu)
+- Android 16 Path B open-source upstream references: [holtdroid/holtdroid-redroid](https://github.com/holtdroid/holtdroid-redroid), [JasonHuang79/WSA-AOSP16](https://github.com/JasonHuang79/WSA-AOSP16), [LawnchairLauncher/lawnchair](https://github.com/LawnchairLauncher/lawnchair), [Jordan231111/KitsuneMagisk](https://github.com/Jordan231111/KitsuneMagisk), [AmanCode22/waydroidsu](https://github.com/AmanCode22/waydroidsu)
 
 ## Runtime interface for PVE users and controllers (API 1)
 

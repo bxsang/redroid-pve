@@ -8,6 +8,8 @@
 #   - Vulkan     : Mesa 26.2.5 (anv + radv, -Dandroid-strict=false) [optional: stock]
 #   - ARM trans  : Intel Houdini 14.0.0 (WSABuilds LTS #8, exp 2028-07-01) + libhoudini_a16_shim.so
 #   - GApps      : Official Android 16 x86_64 Google SDK Play Store priv-apps & XML configs
+#   - Launcher   : Lawnchair 16 Beta 1 (default HOME role; keeps Launcher3QuickStep for Recents)
+#   - Browser    : Official Android 16 x86_64 Google Chrome + TrichromeLibrary (default BROWSER role)
 #   - Root       : KitsuneMagisk Next (Jordan231111/KitsuneMagisk 31024) via bootanim.rc
 #   - Media      : Codec2 enabled (c2.android.opus.encoder in swcodec APEX) + cros gralloc
 #
@@ -25,6 +27,8 @@ CACHE_DIR="${REPO_ROOT}/out/cache"
 OUTPUT="${REPO_ROOT}/out/redroid16_x86_64_pve_template.tar.zst"
 ARM_TRANSLATOR="houdini"
 GAPPS="sdk"
+LAUNCHER="lawnchair"
+BROWSER="chrome"
 ROOT_IMPL="kitsune"
 VULKAN="mesa"
 CODEC2="on"
@@ -42,6 +46,11 @@ SDK_URL="https://dl.google.com/android/repository/sys-img/google_apis_playstore/
 SDK_SHA1="16fa3c441d29fde6c9eea2f766eecf77032d68b4"
 SDK_ARCHIVE="x86_64-36_r07.zip"
 
+LAWNCHAIR_TAG="v16.0.0-beta1.0"
+LAWNCHAIR_ARCHIVE="Lawnchair.16.0.0.Beta.1.0.apk"
+LAWNCHAIR_URL="https://github.com/LawnchairLauncher/lawnchair/releases/download/${LAWNCHAIR_TAG}/${LAWNCHAIR_ARCHIVE}"
+LAWNCHAIR_SHA256="e5c44a649933e3f65da89996885bf81ae084b5c9aa77edd25d436a941653b078"
+
 KITSUNE_TAG="kitsune-canary-5869bd7f9612e1f07e7ec07420afb8f11b868cf6"
 KITSUNE_BASE="https://github.com/Jordan231111/KitsuneMagisk/releases/download/${KITSUNE_TAG}"
 KITSUNE_APP_SHA256="f44cfa11c5de9a0dabf3dc8a516438ac9eec762a3178ca4a5f4fd772dcb516b7"
@@ -57,6 +66,8 @@ Options:
   --base-image REF              Base Docker image reference (default: pinned redroid:16.0.0-latest digest)
   --arm-translator houdini|none ARM translator overlay (default: houdini)
   --gapps sdk|none              GApps x86_64 overlay (default: sdk)
+  --launcher lawnchair|stock    Default HOME launcher overlay (default: lawnchair)
+  --browser chrome|stock        Pre-installed default browser overlay (default: chrome)
   --root kitsune|none           Root overlay (default: kitsune)
   --vulkan mesa|stock           Vulkan ICD drivers (default: mesa)
   --no-mesa                     Shorthand for --vulkan stock
@@ -75,6 +86,8 @@ while (( $# )); do
         --base-image) BASE_IMAGE="$2"; shift 2 ;;
         --arm-translator) ARM_TRANSLATOR="$2"; shift 2 ;;
         --gapps) GAPPS="$2"; shift 2 ;;
+        --launcher) LAUNCHER="$2"; shift 2 ;;
+        --browser) BROWSER="$2"; shift 2 ;;
         --root) ROOT_IMPL="$2"; shift 2 ;;
         --vulkan) VULKAN="$2"; shift 2 ;;
         --no-mesa) VULKAN="stock"; shift ;;
@@ -89,6 +102,8 @@ done
 
 case "$ARM_TRANSLATOR" in houdini|none) ;; *) echo "Invalid --arm-translator: $ARM_TRANSLATOR" >&2; exit 1 ;; esac
 case "$GAPPS" in sdk|none) ;; *) echo "Invalid --gapps: $GAPPS" >&2; exit 1 ;; esac
+case "$LAUNCHER" in lawnchair|stock) ;; *) echo "Invalid --launcher: $LAUNCHER" >&2; exit 1 ;; esac
+case "$BROWSER" in chrome|stock) ;; *) echo "Invalid --browser: $BROWSER" >&2; exit 1 ;; esac
 case "$ROOT_IMPL" in kitsune|none) ;; *) echo "Invalid --root: $ROOT_IMPL" >&2; exit 1 ;; esac
 case "$VULKAN" in mesa|stock) ;; *) echo "Invalid --vulkan: $VULKAN" >&2; exit 1 ;; esac
 case "$CODEC2" in on|off) ;; *) echo "Invalid --codec2: $CODEC2" >&2; exit 1 ;; esac
@@ -98,7 +113,7 @@ if ! [[ "$ZSTD_LEVEL" =~ ^[0-9]+$ ]] || (( ZSTD_LEVEL < 1 || ZSTD_LEVEL > 19 ));
     exit 1
 fi
 
-for cmd in docker curl unzip zstd python3 debugfs 7z fsck.erofs; do
+for cmd in docker curl unzip gzip zstd python3 debugfs 7z fsck.erofs; do
     command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required tool: $cmd" >&2; exit 1; }
 done
 
@@ -183,48 +198,77 @@ PY
     rm -rf "$work"
 }
 
-stage_gapps() {
+stage_sdk_packages() {
     local archive="${DL_DIR}/${SDK_ARCHIVE}"
     fetch_verified "$SDK_URL" "$archive" sha1 "$SDK_SHA1"
 
     local work="${STAGE_DIR}/_sdk_work"
-    local dst="${STAGE_DIR}/gapps/system"
-    mkdir -p "$work/product_fs" "$work/system_ext_fs" \
-        "$dst/product/etc/permissions" "$dst/product/etc/sysconfig" "$dst/product/etc/default-permissions" \
-        "$dst/system_ext/etc/permissions"
+    mkdir -p "$work/product_fs"
 
-    echo "[gapps] Extracting product & system_ext from Android 16 Play Store SDK image..."
+    echo "[sdk] Extracting product partition from Android 16 Play Store SDK image..."
     unzip -oq "$archive" 'x86_64/system.img' -d "$work"
     python3 "${A16_DIR}/tools/lpunpack.py" "$work/x86_64/system.img" product "$work/product.img"
-    python3 "${A16_DIR}/tools/lpunpack.py" "$work/x86_64/system.img" system_ext "$work/system_ext.img"
+    if [ "$GAPPS" = sdk ]; then
+        python3 "${A16_DIR}/tools/lpunpack.py" "$work/x86_64/system.img" system_ext "$work/system_ext.img"
+    fi
     rm -f "$work/x86_64/system.img"
 
     fsck.erofs --extract="$work/product_fs" "$work/product.img"
-    fsck.erofs --extract="$work/system_ext_fs" "$work/system_ext.img"
-    rm -f "$work/product.img" "$work/system_ext.img"
+    rm -f "$work/product.img"
 
-    for app in PrebuiltGmsCore Phonesky GoogleOneTimeInitializer PartnerSetupPrebuilt ConfigUpdater; do
-        mkdir -p "${dst}/product/priv-app/${app}"
-        cp "${work}/product_fs/priv-app/${app}/${app}.apk" "${dst}/product/priv-app/${app}/${app}.apk"
-    done
-    for app in GoogleServicesFramework GoogleFeedback; do
-        mkdir -p "${dst}/system_ext/priv-app/${app}"
-        cp "${work}/system_ext_fs/priv-app/${app}/${app}.apk" "${dst}/system_ext/priv-app/${app}/${app}.apk"
-    done
+    if [ "$GAPPS" = sdk ]; then
+        local dst="${STAGE_DIR}/gapps/system"
+        mkdir -p "$work/system_ext_fs" \
+            "$dst/product/etc/permissions" "$dst/product/etc/sysconfig" "$dst/product/etc/default-permissions" \
+            "$dst/system_ext/etc/permissions"
+        fsck.erofs --extract="$work/system_ext_fs" "$work/system_ext.img"
+        rm -f "$work/system_ext.img"
 
-    for f in privapp-permissions-google-p.xml privapp-permissions-sdk-google.xml split-permissions-google.xml; do
-        cp "${work}/product_fs/etc/permissions/${f}" "${dst}/product/etc/permissions/${f}"
-    done
-    for f in google.xml google_build.xml google-hiddenapi-package-whitelist.xml google-staged-installer-whitelist.xml disable-zero-touch.xml; do
-        cp "${work}/product_fs/etc/sysconfig/${f}" "${dst}/product/etc/sysconfig/${f}"
-    done
-    for f in default-permissions.xml default-permissions-sdk-google.xml; do
-        cp "${work}/product_fs/etc/default-permissions/${f}" "${dst}/product/etc/default-permissions/${f}"
-    done
-    cp "${work}/system_ext_fs/etc/permissions/privapp-permissions-google-se.xml" "${dst}/system_ext/etc/permissions/privapp-permissions-google-se.xml"
+        for app in PrebuiltGmsCore Phonesky GoogleOneTimeInitializer PartnerSetupPrebuilt ConfigUpdater; do
+            mkdir -p "${dst}/product/priv-app/${app}"
+            cp "${work}/product_fs/priv-app/${app}/${app}.apk" "${dst}/product/priv-app/${app}/${app}.apk"
+        done
+        for app in GoogleServicesFramework GoogleFeedback; do
+            mkdir -p "${dst}/system_ext/priv-app/${app}"
+            cp "${work}/system_ext_fs/priv-app/${app}/${app}.apk" "${dst}/system_ext/priv-app/${app}/${app}.apk"
+        done
 
-    echo "[gapps] Staged 7 native x86_64 API 36 Google priv-apps and 11 XML configs."
+        for f in privapp-permissions-google-p.xml privapp-permissions-sdk-google.xml split-permissions-google.xml; do
+            cp "${work}/product_fs/etc/permissions/${f}" "${dst}/product/etc/permissions/${f}"
+        done
+        for f in google.xml google_build.xml google-hiddenapi-package-whitelist.xml google-staged-installer-whitelist.xml disable-zero-touch.xml; do
+            cp "${work}/product_fs/etc/sysconfig/${f}" "${dst}/product/etc/sysconfig/${f}"
+        done
+        for f in default-permissions.xml default-permissions-sdk-google.xml; do
+            cp "${work}/product_fs/etc/default-permissions/${f}" "${dst}/product/etc/default-permissions/${f}"
+        done
+        cp "${work}/system_ext_fs/etc/permissions/privapp-permissions-google-se.xml" "${dst}/system_ext/etc/permissions/privapp-permissions-google-se.xml"
+
+        echo "[gapps] Staged 7 native x86_64 API 36 Google priv-apps and 11 XML configs."
+    fi
+
+    if [ "$BROWSER" = chrome ]; then
+        local cdst="${STAGE_DIR}/chrome/system/product/app"
+        mkdir -p "${cdst}/Chrome" "${cdst}/TrichromeLibrary"
+        gzip -dc "${work}/product_fs/app/Chrome/Chrome.apk.gz" > "${cdst}/Chrome/Chrome.apk"
+        gzip -dc "${work}/product_fs/app/TrichromeLibrary/TrichromeLibrary.apk.gz" > "${cdst}/TrichromeLibrary/TrichromeLibrary.apk"
+        test -s "${cdst}/Chrome/Chrome.apk"
+        test -s "${cdst}/TrichromeLibrary/TrichromeLibrary.apk"
+        echo "[chrome] Staged official Android 16 x86_64 Chrome + TrichromeLibrary APKs."
+    fi
+
     rm -rf "$work"
+}
+
+stage_launcher() {
+    local archive="${DL_DIR}/${LAWNCHAIR_ARCHIVE}"
+    fetch_verified "$LAWNCHAIR_URL" "$archive" sha256 "$LAWNCHAIR_SHA256"
+
+    local dst="${STAGE_DIR}/launcher/system/product/app/Lawnchair"
+    mkdir -p "$dst"
+    cp "$archive" "${dst}/Lawnchair.apk"
+    test -s "${dst}/Lawnchair.apk"
+    echo "[launcher] Staged Lawnchair ${LAWNCHAIR_TAG} APK."
 }
 
 stage_kitsune() {
@@ -273,15 +317,18 @@ echo " Output         : ${OUTPUT}"
 echo " Cache dir      : ${CACHE_DIR}"
 echo " ARM translator : ${ARM_TRANSLATOR}"
 echo " GApps          : ${GAPPS}"
+echo " Launcher       : ${LAUNCHER}"
+echo " Browser        : ${BROWSER}"
 echo " Root           : ${ROOT_IMPL}"
 echo " Vulkan         : ${VULKAN}"
 echo " Codec2 / Opus  : ${CODEC2}"
 echo " Gralloc (host) : ${GRALLOC}"
 echo "============================================================"
 
-mkdir -p "${STAGE_DIR}/houdini" "${STAGE_DIR}/gapps" "${STAGE_DIR}/kitsune"
+mkdir -p "${STAGE_DIR}/houdini" "${STAGE_DIR}/gapps" "${STAGE_DIR}/chrome" "${STAGE_DIR}/launcher" "${STAGE_DIR}/kitsune"
 if [ "$ARM_TRANSLATOR" = houdini ]; then stage_houdini; fi
-if [ "$GAPPS" = sdk ]; then stage_gapps; fi
+if [ "$GAPPS" = sdk ] || [ "$BROWSER" = chrome ]; then stage_sdk_packages; fi
+if [ "$LAUNCHER" = lawnchair ]; then stage_launcher; fi
 if [ "$ROOT_IMPL" = kitsune ]; then stage_kitsune; fi
 
 echo "[docker] Building assembled rootfs image (${DOCKER_TAG})..."
@@ -291,6 +338,8 @@ docker buildx build --load \
     --build-arg "VULKAN=${VULKAN}" \
     --build-arg "ARM_TRANSLATOR=${ARM_TRANSLATOR}" \
     --build-arg "GAPPS=${GAPPS}" \
+    --build-arg "LAUNCHER=${LAUNCHER}" \
+    --build-arg "BROWSER=${BROWSER}" \
     --build-arg "ROOT_IMPL=${ROOT_IMPL}" \
     --build-arg "CODEC2=${CODEC2}" \
     --build-arg "GRALLOC=${GRALLOC}" \
@@ -311,28 +360,32 @@ SHA256_VAL="$(sha256sum "$OUTPUT" | awk '{print $1}')"
 SIZE_BYTES="$(stat -c %s "$OUTPUT")"
 printf '%s  %s\n' "$SHA256_VAL" "$(basename "$OUTPUT")" > "${OUTPUT}.sha256"
 
-python3 - "$OUTPUT" "$BASE_IMAGE" "$ARM_TRANSLATOR" "$GAPPS" "$ROOT_IMPL" "$VULKAN" "$CODEC2" "$GRALLOC" "$SHA256_VAL" "$SIZE_BYTES" "$WSA_SHA256" "$SDK_SHA1" "$KITSUNE_TAG" "$KITSUNE_APP_SHA256" <<'PY'
+python3 - "$OUTPUT" "$BASE_IMAGE" "$ARM_TRANSLATOR" "$GAPPS" "$LAUNCHER" "$BROWSER" "$ROOT_IMPL" "$VULKAN" "$CODEC2" "$GRALLOC" "$SHA256_VAL" "$SIZE_BYTES" "$WSA_SHA256" "$SDK_SHA1" "$LAWNCHAIR_TAG" "$LAWNCHAIR_SHA256" "$KITSUNE_TAG" "$KITSUNE_APP_SHA256" <<'PY'
 import datetime, json, pathlib, sys
 out = pathlib.Path(sys.argv[1])
 manifest = {
     "artifact": out.name,
-    "sha256": sys.argv[9],
-    "size_bytes": int(sys.argv[10]),
+    "sha256": sys.argv[11],
+    "size_bytes": int(sys.argv[12]),
     "built_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "base_image": sys.argv[2],
     "options": {
         "arm_translator": sys.argv[3],
         "gapps": sys.argv[4],
-        "root": sys.argv[5],
-        "vulkan": sys.argv[6],
-        "codec2": sys.argv[7],
-        "gralloc": sys.argv[8],
+        "launcher": sys.argv[5],
+        "browser": sys.argv[6],
+        "root": sys.argv[7],
+        "vulkan": sys.argv[8],
+        "codec2": sys.argv[9],
+        "gralloc": sys.argv[10],
     },
     "pins": {
-        "wsabuilds_lts8_sha256": sys.argv[11] if sys.argv[3] == "houdini" else None,
-        "sdk_x86_64_36_r07_sha1": sys.argv[12] if sys.argv[4] == "sdk" else None,
-        "kitsune_release_tag": sys.argv[13] if sys.argv[5] == "kitsune" else None,
-        "kitsune_app_sha256": sys.argv[14] if sys.argv[5] == "kitsune" else None,
+        "wsabuilds_lts8_sha256": sys.argv[13] if sys.argv[3] == "houdini" else None,
+        "sdk_x86_64_36_r07_sha1": sys.argv[14] if (sys.argv[4] == "sdk" or sys.argv[6] == "chrome") else None,
+        "lawnchair_tag": sys.argv[15] if sys.argv[5] == "lawnchair" else None,
+        "lawnchair_sha256": sys.argv[16] if sys.argv[5] == "lawnchair" else None,
+        "kitsune_release_tag": sys.argv[17] if sys.argv[7] == "kitsune" else None,
+        "kitsune_app_sha256": sys.argv[18] if sys.argv[7] == "kitsune" else None,
     },
 }
 out.with_suffix(out.suffix + ".manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

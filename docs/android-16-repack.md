@@ -17,21 +17,23 @@
 | Vulkan 驱动 | Mesa `26.2.5`（NDK `r28c`, `-Dandroid-strict=false`） | 编译 `vulkan.intel.so`（anv，支持 Intel UHD 630）与 `vulkan.radeon.so`（radv） |
 | ARM64/ARM32 翻译 | WSABuilds LTS #8（`14.0.0_z.GoogleGame_com1.3` / `14.0.0_y.GoogleGame_com1.3`，有效期至 2028-07-01）+ [WSA-AOSP16](https://github.com/JasonHuang79/WSA-AOSP16) `houdini_a16_shim.c`（MIT） | NativeBridge v8→v6 兼容桥 + ThinLTO `linker64` 符号解析，支持 `arm64-v8a` 与 `armeabi-v7a`；默认关闭 `binfmt_misc` 以免改动宿主 |
 | GApps (`x86_64`) | Google 官方 SDK `google_apis_playstore` `x86_64-36_r07.zip` | 提取 7 个原生 x86_64 API 36 特权 APK（跳过模拟器 `oat/`）及 11 个权限/sysconfig/default-permissions XML |
+| 默认桌面（Lawnchair） | [LawnchairLauncher/lawnchair](https://github.com/LawnchairLauncher/lawnchair)（`v16.0.0-beta1.0`，Apache-2.0） | 安装到 `/system/product/app/Lawnchair/Lawnchair.apk`（含原生 `x86_64` 库）；保留 `Launcher3QuickStep` 以维持 Android 16 最近任务/概览，通过 `pve-apply-defaults.sh` 在首次开机设为默认 `HOME` |
+| 预装浏览器（Google Chrome） | 同上 Google 官方 SDK `x86_64-36_r07.zip` | 解压 `Chrome.apk.gz` 与配套 `TrichromeLibrary.apk.gz` 到 `/system/product/app/`（原生 `x86_64`），并通过 `pve-apply-defaults.sh` 在首次开机设为默认 `BROWSER` |
 | Root | [Jordan231111/KitsuneMagisk](https://github.com/Jordan231111/KitsuneMagisk)（Release `31024`） | 参考 [AmanCode22/waydroidsu](https://github.com/AmanCode22/waydroidsu) 通过 `bootanim.rc` + `/system/etc/init/magisk/kitsune-boot.sh` 引导（Manager 包名 `io.github.jordan231111.magisk`） |
 | Opus / Codec2 | 上游 `redroid-c2` + `com.android.media.swcodec.apex`（`c2.android.opus.encoder`） | 启用 `ro.boot.use_redroid_c2=1`、`debug.stagefright.c2-poolmask`（配合 `gralloc=cros` 与宿主 `/dev/dma_heap` 挂载） |
 | PVE LXC 适配 | 本仓库 `0001` 补丁迁移 | `post-fs-data.redroid.sh`（memfd、卸载重复 `/dev/pts` 与 `/proc`、`linkerconfig`、`/dev/tty`）、`init.rc` 移除 `stats=global` 与非网络 `/proc/sys/` 写入、`persist.sys.fuse.bpf.override=false`、`mkshrc` 关闭 `TOSTOP` |
 
-> **许可证说明**：`libhoudini` 与 Google Play Services/Play Store APK 属于专有组件；本仓库只包含构建脚本与开源垫片源码，请自行确认再分发合规性。
+> **许可证说明**：`libhoudini`、Google Play Services/Play Store 及 Google Chrome/TrichromeLibrary APK 属于专有组件；本仓库只包含构建脚本与开源垫片源码，请自行确认再分发合规性。
 
 ## 构建命令
 
-依赖：`docker`（含 `buildx`）、`curl`、`unzip`、`zstd`、`python3`、`debugfs`（`e2fsprogs`）、`7z`（`p7zip-full`）、`fsck.erofs`（`erofs-utils`）。
+依赖：`docker`（含 `buildx`）、`curl`、`unzip`、`gzip`、`zstd`、`python3`、`debugfs`（`e2fsprogs`）、`7z`（`p7zip-full`）、`fsck.erofs`（`erofs-utils`）。
 
 ```bash
-# 默认完整构建（Mesa Vulkan + Houdini 14 + SDK GApps + KitsuneMagisk Next + Codec2/Opus）
+# 默认完整构建（Mesa Vulkan + Houdini 14 + SDK GApps + Lawnchair 16 + Google Chrome + KitsuneMagisk Next + Codec2/Opus）
 bash build/mk-pve-template-a16.sh --output out/redroid16_x86_64_pve_template.tar.zst
 
-# 查看全部可选项（支持 --arm-translator none、--gapps none、--root none、--no-mesa、--codec2 off、--gralloc gbm）
+# 查看全部可选项（支持 --arm-translator none、--gapps none、--launcher stock、--browser stock、--root none、--no-mesa、--codec2 off、--gralloc gbm）
 bash build/mk-pve-template-a16.sh --help
 ```
 
@@ -67,6 +69,7 @@ sudo pve-create-redroid 205 192.168.100.205/24 192.168.100.1 6 6144 1024 32 \
 4. **Intel Houdini 14**：确认 `getprop ro.dalvik.vm.native.bridge` 为 `libhoudini_a16_shim.so`，安装并启动一个纯 `arm64-v8a` APK 和一个 `armeabi-v7a` APK，确认无 `SIGABRT` / `SIGSEGV`。
 5. **GApps / Play 商店**：确认 `pm path com.google.android.gms` 与 `pm path com.android.vending` 正常，登录 Google 账号后可从 Play 商店安装应用。
 6. **KitsuneMagisk Next**：确认 `pm path io.github.jordan231111.magisk` 与 `/sbin/magisk -v` 正常，重启 CT 后验证守护进程恢复；**Zygisk 在无 SELinux 的 Android 16 容器上属实验性特性，需单独实测模块注入情况**。
+7. **Lawnchair 与 Google Chrome**：确认 `cmd role get-role-holders android.app.role.HOME` 返回 `app.lawnchair`、`cmd role get-role-holders android.app.role.BROWSER` 返回 `com.android.chrome`，且 Chrome 能正常打开网页。
 
 ## 启动修复与运行时收紧（v0.1.2 / 运行时 1.2.4）
 
