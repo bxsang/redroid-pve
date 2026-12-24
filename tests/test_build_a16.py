@@ -131,15 +131,41 @@ class BuildA16ToolsTests(unittest.TestCase):
             patch_props.patch_common_rc("on boot\n    start foo\n")
 
     def test_app_process_wrapper(self):
+        import os
+
         wrapper = ROOT / "build/android-16/rc/app_process.sh"
         text = wrapper.read_text(encoding="utf-8")
-        self.assertIn("export LD_PRELOAD=/system/lib64/libholtdroid_ashmem.so\n", text)
         self.assertIn('exec /system/bin/app_process64 "$@"\n', text)
         syntax = subprocess.run(["sh", "-n", str(wrapper)], capture_output=True, text=True)
         self.assertEqual(syntax.returncode, 0, syntax.stderr)
         dockerfile = (ROOT / "build/android-16/Dockerfile").read_text(encoding="utf-8")
+        self.assertIn('[ "$(readlink system/bin/app_process)" = app_process64 ]', dockerfile)
         self.assertIn("cp /rc/app_process.sh /out/system/bin/app_process", dockerfile)
         self.assertIn("/out/system/bin/app_process /out/system/bin/holtdroid-xtables", dockerfile)
+
+        shim = "/system/lib64/libholtdroid_ashmem.so"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            fake_bin = base / "app_process64"
+            fake_bin.write_text('#!/bin/sh\nprintf "LD_PRELOAD=%s ARGS=%s\\n" "${LD_PRELOAD:-}" "$*"\n', encoding="utf-8")
+            fake_bin.chmod(0o755)
+            test_wrapper = base / "app_process"
+            test_wrapper.write_text(text.replace("/system/bin/app_process64", str(fake_bin)), encoding="utf-8")
+            test_wrapper.chmod(0o755)
+
+            cases = [
+                (None, f"LD_PRELOAD={shim} ARGS=foo bar\n"),
+                ("/system/lib64/libfoo.so", f"LD_PRELOAD={shim}:/system/lib64/libfoo.so ARGS=foo bar\n"),
+                (shim, f"LD_PRELOAD={shim} ARGS=foo bar\n"),
+            ]
+            for preload, expected in cases:
+                with self.subTest(ld_preload=preload):
+                    env = {k: v for k, v in os.environ.items() if k != "LD_PRELOAD"}
+                    if preload is not None:
+                        env["LD_PRELOAD"] = preload
+                    res = subprocess.run(["sh", str(test_wrapper), "foo", "bar"], env=env, capture_output=True, text=True)
+                    self.assertEqual(res.returncode, 0, res.stderr)
+                    self.assertEqual(res.stdout, expected)
 
     def test_netd_and_servicemanager_rc_patching(self):
         netd = "service netd /system/bin/netd\n    capabilities CHOWN NET_ADMIN\n"

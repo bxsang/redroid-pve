@@ -93,7 +93,7 @@ sudo pve-create-redroid 205 192.168.100.205/24 192.168.100.1 6 6144 1024 32 \
 
 ## 已知边界
 
-- **Loop 设备数量限制**：PVE 宿主默认 79 个 loop 设备，单个 Android 16 CT 约占用 39 个 loop 设备（APEX 镜像，如 `pve-ashmem` 等）。同一时间只能运行一个 Android 16 CT；并发启动第二个会报 `Failed to open loopback device 39`，需先停止现有 CT（停止后 loop 设备释放）。这属于宿主资源约束，不是模板缺陷。
+- **Loop 设备占用**：单个 Android 16 CT 约占用 35–39 个 loop 设备（用于挂载系统 APEX 镜像，如 `com.android.runtime`、`com.android.media.swcodec` 等）。并发运行多个 Android 16 CT 前需确认宿主机可用 loop 设备上限（如内核参数 `loop.max_loop`）充足，否则启动新 CT 会报 `Failed to open loopback device`，停止 CT 后会释放对应 loop 设备。
 - 不含本仓库针对 AOSP 13 编译的 `0007`/`0008`（原生 DHCP）、`0010`/`0011`（蜂窝 RIL）、`0012`/`0013`（虚拟 Wi-Fi）及 `0014`/`0015`（`FLAG_SECURE` 绕过）补丁；DHCP 创建检查会正确拒绝此模板，请使用静态 IPv4。
 - 默认 `ro.enable.native.bridge.exec=0` / `exec64=0`，避免容器向宿主共享 `binfmt_misc` 注册 ARM 解释器；ARM APK 内 `.so` 仍正常通过 NativeBridge 运行，仅直接执行独立 ARM CLI 可执行文件不受支持。
 - 强反作弊/JNI Hook 加固应用在 x86 翻译层下仍可能闪退。

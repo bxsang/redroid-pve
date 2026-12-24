@@ -170,6 +170,7 @@ RUN set -eux; \
     cp /rc/pve-post-fs-data.sh /out/vendor/bin/post-fs-data.redroid.sh; \
     cp /rc/redroid.c2.sh /out/vendor/bin/redroid.c2.sh; \
     cp /rc/pve-netbpfload.sh /out/system/bin/holtdroid-netbpfload.sh; \
+    [ "$(readlink system/bin/app_process)" = app_process64 ]; \
     cp /rc/app_process.sh /out/system/bin/app_process; \
     grep -q 'exec /system/bin/app_process64' /out/system/bin/app_process; \
     [ "$(readlink system/bin/iptables-restore)" = iptables ]; \
