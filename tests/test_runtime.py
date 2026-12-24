@@ -242,9 +242,59 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn('lxc.cgroup2.devices.allow: a', result)
         self.assertNotIn('lxc.prlimit.nice', result)
         self.assertIn('unprivileged: 0', result)
-        self.assertIn('lxc.mount.auto: proc:rw sys:rw cgroup:rw', result)
+        self.assertIn('lxc.mount.auto: proc:rw sys:mixed cgroup:rw', result)
+        self.assertNotIn('sys:rw', result)
         unprivileged = runtime.render('unprivileged: 1\n', options())
         self.assertIn('lxc.mount.auto: proc:rw sys:mixed cgroup:rw', unprivileged)
+        self.assertNotIn('sys:rw', unprivileged)
+
+    def test_mount_hook_binds_virtual_block_rw_only_for_privileged_ct(self):
+        import os
+        hook = ROOT / 'deploy/redroid-pve-hook.sh'
+        cases = [
+            ('110', 'unprivileged: 0\n', True),
+            ('111', 'unprivileged: 1\n', False),
+            ('112', 'unprivileged: 0\n\n[snap]\nunprivileged: 1\n', True),
+        ]
+        for vmid, conf_text, expect_rw in cases:
+            with self.subTest(vmid=vmid), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                bin_dir = base / 'bin'
+                bin_dir.mkdir()
+                mount_log = base / 'mount.log'
+                mock_mount = bin_dir / 'mount'
+                mock_mount.write_text('#!/bin/sh\necho "$*" >> "' + str(mount_log) + '"\nexit 0\n')
+                mock_mount.chmod(0o755)
+
+                conf_dir = base / 'conf'
+                conf_dir.mkdir()
+                (conf_dir / f'{vmid}.conf').write_text(conf_text)
+
+                host_vblock = base / 'host_vblock'
+                host_vblock.mkdir()
+
+                rootfs = base / 'rootfs'
+                (rootfs / 'sys/devices/virtual/block').mkdir(parents=True)
+                (rootfs / 'dev').mkdir(parents=True)
+                (rootfs / 'data/vendor/modem_simulator').mkdir(parents=True)
+
+                env = dict(
+                    os.environ,
+                    PATH=str(bin_dir) + ':' + os.environ['PATH'],
+                    REDROID_PVE_CONF_DIR=str(conf_dir),
+                    REDROID_PVE_HOST_VIRTUAL_BLOCK=str(host_vblock),
+                    LXC_ROOTFS_MOUNT=str(rootfs),
+                    LXC_NAME=vmid,
+                )
+                res = subprocess.run(['bash', str(hook), vmid, 'lxc', 'mount'], env=env, capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                logged = mount_log.read_text() if mount_log.exists() else ''
+                target = str(rootfs / 'sys/devices/virtual/block')
+                if expect_rw:
+                    self.assertIn(f'--bind {host_vblock} {target}', logged)
+                    self.assertIn(f'-o remount,bind,rw {target}', logged)
+                else:
+                    self.assertNotIn('virtual/block', logged)
 
     def test_rejects_config_injection_and_custom_hook(self):
         for bad in ['foo\nlxc.hook.pre-start: /bin/sh', 'androidboot.test=$(id)', 'androidboot.test=x;id',

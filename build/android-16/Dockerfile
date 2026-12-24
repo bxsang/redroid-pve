@@ -144,9 +144,8 @@ RUN set -eux; \
       "ro.dalvik.vm.native.bridge=${BRIDGE_VAL}" \
       "persist.sys.fuse.bpf.override=false"; \
     sh /rc/patch-rc.sh /work; \
-    sed -i 's/"MaxActivationDepth": 3/"MaxActivationDepth": 0/' system/etc/cgroups.json; \
-    sed -i 's/^    rlimit memlock unlimited unlimited$/    rlimit memlock 8388608 8388608/' system/etc/init/keystore2.rc; \
     grep -q 'symlink /dev/pts/ptmx /dev/ptmx' system/etc/init/hw/init.rc; \
+    ! grep -q 'mount sysfs sysfs /sys remount rw nodev' system/etc/init/hw/init.rc; \
     grep -q '"MaxActivationDepth": 0' system/etc/cgroups.json; \
     grep -q '    rlimit memlock 8388608 8388608' system/etc/init/keystore2.rc; \
     sed "s/@GRALLOC@/${GRALLOC}/g" /rc/pve-gpu-config.sh > vendor/bin/gpu_config.sh; \
@@ -190,7 +189,7 @@ RUN set -eux; \
       'else' \
       '    exec /init $DEFAULT_BOOTARGS' \
       'fi' > /out/sbin/entrypoint.sh; \
-    chmod 644 /out/system/build.prop /out/system/etc/mkshrc /out/system/etc/profile /out/system/etc/suid_profile /out/root/.mkshrc /out/root/.profile; \
+    chmod 644 /out/system/build.prop /out/system/etc/cgroups.json /out/system/etc/mkshrc /out/system/etc/profile /out/system/etc/suid_profile /out/root/.mkshrc /out/root/.profile; \
     chmod 600 /out/vendor/build.prop /out/odm/etc/build.prop; \
     chmod 755 /out/vendor/bin/gpu_config.sh /out/vendor/bin/post-fs-data.redroid.sh /out/vendor/bin/redroid.c2.sh \
               /out/system/bin/holtdroid-netbpfload.sh /out/system/bin/holtdroid-iptables-restore \

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import re
 import sys
@@ -173,6 +174,9 @@ def strip_non_net_proc_sys_writes(text: str) -> str:
 def patch_init_rc(text: str) -> str:
     """Adapt Android 16 init.rc for PVE LXC + mainline kernel."""
     updated = strip_non_net_proc_sys_writes(text)
+    updated = "\n".join(
+        line for line in updated.splitlines() if line.strip() != "mount sysfs sysfs /sys remount rw nodev"
+    ) + "\n"
     updated = updated.replace(
         "mount binder binder /dev/binderfs stats=global",
         "mount binder binder /dev/binderfs",
@@ -188,8 +192,8 @@ def patch_init_rc(text: str) -> str:
     # runs after init.rc:early-init (and after the first linkerconfig failure).
     if "symlink /dev/pts/ptmx /dev/ptmx" not in updated:
         header = "on early-init\n"
-        if updated.count(header) != 1:
-            raise ValueError("Expected exactly one 'on early-init' in init.rc")
+        if header not in updated:
+            raise ValueError("Expected 'on early-init' in init.rc")
         updated = updated.replace(header, header + PTMX_EARLY_INIT_BLOCK, 1)
     apex_marker = "exec_start apexd-bootstrap"
     if apex_marker in updated:
@@ -198,6 +202,42 @@ def patch_init_rc(text: str) -> str:
         if ptmx_at > apex_at:
             raise ValueError("PTMX fix must precede apexd-bootstrap in init.rc")
     return updated
+
+
+def patch_cgroups_json(text: str) -> str:
+    """Disable cgroup2 memory activation depth so LXC-owned cgroup2 does not fail with EBUSY."""
+    data = json.loads(text)
+    controllers = data.get("Cgroups2", {}).get("Controllers")
+    if not isinstance(controllers, list):
+        raise ValueError("Expected Cgroups2.Controllers list in cgroups.json")
+    found = False
+    for ctrl in controllers:
+        if isinstance(ctrl, dict) and ctrl.get("Controller") == "memory":
+            ctrl["MaxActivationDepth"] = 0
+            found = True
+    if not found:
+        raise ValueError("Expected 'memory' controller under Cgroups2.Controllers in cgroups.json")
+    return json.dumps(data, indent=2) + "\n"
+
+
+def patch_keystore2_rc(text: str) -> str:
+    """Cap keystore2 memlock at LXC host's 8 MiB hard limit while staying above init's 64 KiB default."""
+    target = "    rlimit memlock 8388608 8388608"
+    pattern = re.compile(r"^\s*rlimit\s+memlock\s+unlimited\s+unlimited\s*$")
+    out: list[str] = []
+    changed = False
+    already = False
+    for line in text.splitlines():
+        if pattern.match(line):
+            out.append(target)
+            changed = True
+        else:
+            if line == target:
+                already = True
+            out.append(line)
+    if not changed and not already:
+        raise ValueError("Expected 'rlimit memlock unlimited unlimited' (or already patched) in keystore2.rc")
+    return "\n".join(out) + "\n"
 
 
 def patch_netd_rc(text: str) -> str:
@@ -332,6 +372,14 @@ def main(argv: list[str] | None = None) -> int:
     p_dis.add_argument("--output", required=True, type=Path)
     p_dis.add_argument("--service", required=True)
 
+    p_cg = sub.add_parser("cgroups-json")
+    p_cg.add_argument("--input", required=True, type=Path)
+    p_cg.add_argument("--output", required=True, type=Path)
+
+    p_ks = sub.add_parser("keystore2-rc")
+    p_ks.add_argument("--input", required=True, type=Path)
+    p_ks.add_argument("--output", required=True, type=Path)
+
     args = parser.parse_args(argv)
     if args.cmd == "vendor-props":
         updated = patch_vendor_props(
@@ -389,6 +437,12 @@ def main(argv: list[str] | None = None) -> int:
             disable_service_rc(args.input.read_text(encoding="utf-8"), args.service),
             encoding="utf-8",
         )
+    elif args.cmd == "cgroups-json":
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(patch_cgroups_json(args.input.read_text(encoding="utf-8")), encoding="utf-8")
+    elif args.cmd == "keystore2-rc":
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(patch_keystore2_rc(args.input.read_text(encoding="utf-8")), encoding="utf-8")
     return 0
 
 

@@ -18,9 +18,9 @@
 
 ---
 
-> **分支说明（Fork）**：`bxsang/redroid-pve` 是基于上游 [hqw700/redroid-pve](https://github.com/hqw700/redroid-pve) 的独立维护分支，在完整保留上游 **Android 13** 支持及原生创建默认值（`unprivileged=1`、`gpu_mode=host`）的基础上，新增了 **Android 16 (`x86_64`) Path B 重打包模板构建**（Mesa `26.2.5` Vulkan、Intel Houdini 14 + A16 兼容桥、官方 Android 16 `x86_64` GApps、KitsuneMagisk Next、Codec2/Opus）及运行时 `1.2.3`（`host`/`guest` 模式均挂载 `/dev/dma_heap`）。
+> **分支说明（Fork）**：`bxsang/redroid-pve` 是基于上游 [hqw700/redroid-pve](https://github.com/hqw700/redroid-pve) 的独立维护分支，在完整保留上游 **Android 13** 支持及原生创建默认值（`unprivileged=1`、`gpu_mode=host`）的基础上，新增了 **Android 16 (`x86_64`) Path B 重打包模板构建**（Mesa `26.2.5` Vulkan、Intel Houdini 14 + A16 兼容桥、官方 Android 16 `x86_64` GApps、KitsuneMagisk Next、Codec2/Opus）及运行时 `1.2.4`（`host`/`guest` 模式均挂载 `/dev/dma_heap`；特权容器保持 `sys:mixed` 并仅放开 `/sys/devices/virtual/block` 读写）。
 
-维护与接手文档见 [文档入口](docs/README.md)，包括架构、运行接口、原生 PVE 排障、[Android 16 Path B 重打包](docs/android-16-repack.md)、管理台接入和开发发布；AI 编程代理先读 [AGENTS.md](AGENTS.md)。当前运行时为 API 1 / 1.2.3，镜像版本独立管理；下方 v0.0.4 模板（由上游发布）已包含配套 DHCP、蜂窝移动网络与虚拟 Wi-Fi 补丁，旧镜像不会因升级宿主运行时而自动获得新网络支持。
+维护与接手文档见 [文档入口](docs/README.md)，包括架构、运行接口、原生 PVE 排障、[Android 16 Path B 重打包](docs/android-16-repack.md)、管理台接入和开发发布；AI 编程代理先读 [AGENTS.md](AGENTS.md)。当前运行时为 API 1 / 1.2.4，镜像版本独立管理；下方 v0.0.4 模板（由上游发布）已包含配套 DHCP、蜂窝移动网络与虚拟 Wi-Fi 补丁，旧镜像不会因升级宿主运行时而自动获得新网络支持。
 
 也可以搭配 [ScrcpyOverWebRTC（CloudPhone 管理台）](https://github.com/hqw700/ScrcpyOverWebRTC)，通过网页开通 PVE 原生云手机并进行投屏与操作，流程见下方“CloudPhone 管理台开通与网页控制”。
 
@@ -65,7 +65,7 @@ v0.0.4 使用运行时 1.2.0 / API 1；变更与验收范围见[中文发布说�
 克隆本仓库并在 PVE 宿主机上执行一键环境初始化：
 
 ```bash
-# 克隆本 fork（main 分支含运行时 1.2.3，向后兼容上游 Android 13 v0.0.4 模板）
+# 克隆本 fork（main 分支含运行时 1.2.4，向后兼容上游 Android 13 v0.0.4 模板）
 git clone https://github.com/bxsang/redroid-pve.git /root/redroid-pve
 
 # 执行一键加固与环境初始化
@@ -79,7 +79,7 @@ cd /root/redroid-pve
 > 3. 安装 `pve-create-redroid` 到系统命令路径。
 > 4. 加载内核自带的 `binder_linux`，确认 BinderFS 可用并配置开机加载；内核缺少支持时明确失败。
 >
-> 从运行时 1.2.1 起（本 fork 的 `main` 分支包含 `1.2.3` 与卸载器），先在同一套新版脚本中运行 `sudo ./deploy/uninstall-hooks.sh --dry-run`，核对后去掉 `--dry-run` 执行。上游 v0.0.4 标签未包含卸载器。旧版本清理和共享配置保护见[卸载与恢复](docs/operations.md#卸载与恢复)。
+> 从运行时 1.2.1 起（本 fork 的 `main` 分支包含 `1.2.4` 与卸载器），先在同一套新版脚本中运行 `sudo ./deploy/uninstall-hooks.sh --dry-run`，核对后去掉 `--dry-run` 执行。上游 v0.0.4 标签未包含卸载器。旧版本清理和共享配置保护见[卸载与恢复](docs/operations.md#卸载与恢复)。
 
 ---
 
@@ -130,13 +130,13 @@ scrcpy -s 192.168.100.201:5555
 # 1. 构建 Android 16 PVE 模板（需 Docker buildx 及宿主工具，详见 docs/android-16-repack.md）
 bash build/mk-pve-template-a16.sh --output out/redroid16_x86_64_pve_template.tar.zst
 
-# 2. 在 PVE 节点安装运行时 1.2.3，并显式创建特权 CT（第 9 个参数为 0）+ 静态 IPv4 + host GPU
+# 2. 在 PVE 节点安装运行时 1.2.4，并显式创建特权 CT（第 9 个参数为 0）+ 静态 IPv4 + host GPU
 sudo ./deploy/install-hooks.sh
 sudo pve-create-redroid 205 192.168.100.205/24 192.168.100.1 6 6144 1024 32 \
   /var/lib/vz/template/cache/redroid16_x86_64_pve_template.tar.zst 0 host
 ```
 
-> **默认值与已知边界**：原生 `pve-create-redroid` 默认值仍保持 `unprivileged=1`、`gpu_mode=host`；Android 16 Path B 建议显式使用**特权模式（`0`）+ 静态 IPv4**（Path B 尚未包含 `0007`/`0008` DHCP 与 `0012`/`0013` 虚拟 Wi-Fi 补丁）。当前模板已完成构建与归档静态校验，**尚未在真实 PVE 节点完成真机开机验收**。完整选项、硬件验收清单与限制见 [Android 16 Path B 重打包文档](docs/android-16-repack.md)。
+> **默认值与已知边界**：原生 `pve-create-redroid` 默认值仍保持 `unprivileged=1`、`gpu_mode=host`；Android 16 Path B 建议显式使用**特权模式（`0`）+ 静态 IPv4**（Path B 尚未包含 `0007`/`0008` DHCP 与 `0012`/`0013` 虚拟 Wi-Fi 补丁）。`a16-v0.1.2` 启动修复已在真实 PVE 节点验收（Intel UHD 630 / GLES 3.2、Houdini 14、GApps、KitsuneMagisk Next、Opus/Codec2、ADB 5555）；运行时 `1.2.4` 收紧后的 `sys:mixed` + `/sys/devices/virtual/block` 挂载建议先在临时 CT 验证后再重配生产 CT。完整选项、硬件验收清单与限制见 [Android 16 Path B 重打包文档](docs/android-16-repack.md)。
 
 ---
 
@@ -227,7 +227,7 @@ lxc.init.cmd: /init androidboot.hardware=redroid androidboot.redroid_gpu_mode=gu
 | Android 版本 | API 级别 | x86_64 架构 | ARM64 架构 | 状态 |
 | :---: | :---: | :---: | :---: | :---: |
 | **Android 13** | API 33 | ✅ 官方支持 (支持非特权) | 🔄 规划中 | **验收范围见 v0.0.4 发布说明** |
-| **Android 16** | API 36 | 🧪 本 fork Path B 重打包（推荐特权 + 静态 IP） | 🔄 规划中 | 已完成构建与静态校验，待真机 PVE 验收（见 [Android 16 文档](docs/android-16-repack.md)） |
+| **Android 16** | API 36 | ✅ 本 fork Path B 重打包（特权 + 静态 IP） | 🔄 规划中 | v0.1.2 启动修复已真机 PVE 验收；1.2.4 收紧挂载待临时 CT 复测（[文档](docs/android-16-repack.md)） |
 | **Android 11** | API 30 | 🔄 适配中 | 🔄 规划中 | 极低内存挂机首选 |
 | **Android 14** | API 34 | 🔄 规划中 | 🔄 规划中 | 高版本兼容性首选 |
 | **Android 15** | API 35 | ⏳ 评估中 | ⏳ 评估中 | 前沿特性跟进 |

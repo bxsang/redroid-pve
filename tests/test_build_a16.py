@@ -68,6 +68,7 @@ class BuildA16ToolsTests(unittest.TestCase):
     def test_init_rc_patching(self):
         raw = (
             "on early-init\n"
+            "    mount sysfs sysfs /sys remount rw nodev\n"
             "    write /proc/sys/kernel/sysrq 0\n"
             "    write /proc/sys/net/core/rmem_max 1048576\n"
             "    mount binder binder /dev/binderfs stats=global\n"
@@ -75,6 +76,7 @@ class BuildA16ToolsTests(unittest.TestCase):
             "    exec_start bpfloader\n"
         )
         out = patch_props.patch_init_rc(raw)
+        self.assertNotIn("mount sysfs sysfs /sys remount rw nodev", out)
         self.assertNotIn("write /proc/sys/kernel/sysrq", out)
         self.assertIn("write /proc/sys/net/core/rmem_max 1048576", out)
         self.assertIn("mount binder binder /dev/binderfs\n", out)
@@ -84,6 +86,31 @@ class BuildA16ToolsTests(unittest.TestCase):
             out.index("exec_start apexd-bootstrap"),
         )
         self.assertEqual(out, patch_props.patch_init_rc(out))
+
+    def test_cgroups_json_and_keystore2_rc_patching(self):
+        cgroups_raw = (
+            '{\n'
+            '  "Cgroups2": {\n'
+            '    "Controllers": [\n'
+            '      {"Controller": "freezer", "Path": "."},\n'
+            '      {"Controller": "memory", "Path": ".", "NeedsActivation": true, "MaxActivationDepth": 3}\n'
+            '    ]\n'
+            '  }\n'
+            '}\n'
+        )
+        cg_out = patch_props.patch_cgroups_json(cgroups_raw)
+        self.assertIn('"MaxActivationDepth": 0', cg_out)
+        self.assertEqual(cg_out, patch_props.patch_cgroups_json(cg_out))
+        with self.assertRaises(ValueError):
+            patch_props.patch_cgroups_json('{"Cgroups2": {"Controllers": [{"Controller": "freezer"}]}}')
+
+        ks_raw = "service keystore2 /system/bin/keystore2 /data/misc/keystore\n    rlimit memlock unlimited unlimited\n"
+        ks_out = patch_props.patch_keystore2_rc(ks_raw)
+        self.assertIn("    rlimit memlock 8388608 8388608\n", ks_out)
+        self.assertNotIn("unlimited", ks_out)
+        self.assertEqual(ks_out, patch_props.patch_keystore2_rc(ks_out))
+        with self.assertRaises(ValueError):
+            patch_props.patch_keystore2_rc("service keystore2 /system/bin/keystore2\n    user keystore\n")
 
     def test_netd_and_servicemanager_rc_patching(self):
         netd = "service netd /system/bin/netd\n    capabilities CHOWN NET_ADMIN\n"

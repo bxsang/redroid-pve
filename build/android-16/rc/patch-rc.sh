@@ -13,6 +13,13 @@ python3 /tools/patch_props.py init-rc --input system/etc/init/hw/init.rc --outpu
 python3 /tools/patch_props.py common-rc --input vendor/etc/init/redroid.common.rc --output vendor/etc/init/redroid.common.rc
 python3 /tools/patch_props.py netd-rc --input system/etc/init/netd.rc --output system/etc/init/netd.rc
 
+if [ -f system/etc/cgroups.json ]; then
+  python3 /tools/patch_props.py cgroups-json --input system/etc/cgroups.json --output system/etc/cgroups.json
+fi
+if [ -f system/etc/init/keystore2.rc ]; then
+  python3 /tools/patch_props.py keystore2-rc --input system/etc/init/keystore2.rc --output system/etc/init/keystore2.rc
+fi
+
 if [ -f system/etc/init/incidentd.rc ]; then
   python3 /tools/patch_props.py disable-service --input system/etc/init/incidentd.rc --output system/etc/init/incidentd.rc --service incidentd
 fi
@@ -87,4 +94,6 @@ python3 /tools/patch_props.py servicemanager-rc \
   --global-ld-preload /system/lib64/libholtdroid_ashmem.so
 
 chmod 644 system/etc/init/hw/init.rc vendor/etc/init/redroid.common.rc system/etc/init/netd.rc system/etc/init/servicemanager.rc
+[ ! -f system/etc/init/keystore2.rc ] || chmod 644 system/etc/init/keystore2.rc
+[ ! -f system/etc/cgroups.json ] || chmod 644 system/etc/cgroups.json
 rm -f /tmp/rc

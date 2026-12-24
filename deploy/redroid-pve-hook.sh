@@ -8,7 +8,7 @@ HOOK_TYPE="$3"
 
 # 1. start-host 阶段：配置容器静态网络
 if [ "$HOOK_TYPE" = "start-host" ] || [ "$HOOK_TYPE" = "pre-start" ] || [ -n "$LXC_PID" -a -z "$LXC_ROOTFS_MOUNT" ]; then
-    CONF="/etc/pve/lxc/${LXC_NAME:-$1}.conf"
+    CONF="${REDROID_PVE_CONF_DIR:-/etc/pve/lxc}/${LXC_NAME:-$1}.conf"
     if [ -f "$CONF" ] && [ -n "$LXC_PID" ]; then
         NET0_LINE=$(sed '/^\[/,$d' "$CONF" | grep "^net0:" | head -n 1 || true)
         IP_VAL=$(echo "$NET0_LINE" | grep -o "ip=[^, ]*" | cut -d= -f2)
@@ -82,7 +82,7 @@ fi
 
 # 2. mount 阶段：极简安全隔离与设备就绪
 if [ -n "${LXC_ROOTFS_MOUNT}" ] && [ -d "${LXC_ROOTFS_MOUNT}" ]; then
-    CONF="/etc/pve/lxc/${LXC_NAME:-$1}.conf"
+    CONF="${REDROID_PVE_CONF_DIR:-/etc/pve/lxc}/${LXC_NAME:-$1}.conf"
     NET0_LINE=$(sed '/^\[/,$d' "$CONF" | grep '^net0:' | head -n 1 || true)
     if [[ ",$NET0_LINE," == *,ip=dhcp,* ]]; then
         if ! grep -a -q 'vendor.redroid.network_api' "${LXC_ROOTFS_MOUNT}/vendor/bin/ipconfigstore"; then
@@ -101,6 +101,15 @@ if [ -n "${LXC_ROOTFS_MOUNT}" ] && [ -d "${LXC_ROOTFS_MOUNT}" ]; then
         FAKE_POWER_STATE="/run/fake_power_state"
         [ ! -f "$FAKE_POWER_STATE" ] && touch "$FAKE_POWER_STATE" && chmod 666 "$FAKE_POWER_STATE"
         mount --bind "$FAKE_POWER_STATE" "${LXC_ROOTFS_MOUNT}/sys/power/state" 2>/dev/null || true
+    fi
+
+    # 特权容器保持 sys:mixed（/sys 只读），仅放开 /sys/devices/virtual/block 读写供 Android 16 apexd 配置 loop read_ahead_kb
+    if [ -f "$CONF" ] && ! sed '/^\[/,$d' "$CONF" | grep -Eq '^[[:space:]]*unprivileged:[[:space:]]*1([[:space:]]|$)'; then
+        HOST_VIRTUAL_BLOCK="${REDROID_PVE_HOST_VIRTUAL_BLOCK:-/sys/devices/virtual/block}"
+        if [ -d "$HOST_VIRTUAL_BLOCK" ] && [ -d "${LXC_ROOTFS_MOUNT}/sys/devices/virtual/block" ]; then
+            mount --bind "$HOST_VIRTUAL_BLOCK" "${LXC_ROOTFS_MOUNT}/sys/devices/virtual/block" 2>/dev/null || true
+            mount -o remount,bind,rw "${LXC_ROOTFS_MOUNT}/sys/devices/virtual/block" 2>/dev/null || true
+        fi
     fi
 
     # 预创建基础 /dev 字符设备节点供 stdio 与 early-boot 使用 (特权模式直接生效；非特权模式由 bind mount 覆盖)

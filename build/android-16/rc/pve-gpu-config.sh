@@ -1,8 +1,8 @@
 #!/system/bin/sh
 
 # PVE LXC-compatible replacement for /vendor/bin/gpu_config.sh.
-# Detects the DRM kernel driver via debugfs first, then sysfs (PVE LXC, including
-# sys:mixed on unprivileged CTs, typically does not mount /sys/kernel/debug).
+# Detects the DRM kernel driver via debugfs first, then sysfs (PVE LXC sys:mixed
+# typically does not mount /sys/kernel/debug).
 DEFAULT_GRALLOC="@GRALLOC@"
 [ "$DEFAULT_GRALLOC" != "@GRALLOC@" ] || DEFAULT_GRALLOC=cros
 
