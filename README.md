@@ -136,7 +136,7 @@ sudo pve-create-redroid 205 192.168.100.205/24 192.168.100.1 6 6144 1024 32 \
   /var/lib/vz/template/cache/redroid16_x86_64_pve_template.tar.zst 0 host
 ```
 
-> **默认值与已知边界**：原生 `pve-create-redroid` 默认值仍保持 `unprivileged=1`、`gpu_mode=host`；Android 16 Path B 建议显式使用**特权模式（`0`）+ 静态 IPv4**（Path B 尚未包含 `0007`/`0008` DHCP 与 `0012`/`0013` 虚拟 Wi-Fi 补丁）。`a16-v0.1.2` 启动修复与运行时 `1.2.4`（`sys:mixed` + `/sys/devices/virtual/block` 挂载）已在真实 PVE 节点完成开机验收（Intel UHD 630 / GLES 3.2、Houdini 14、GApps、KitsuneMagisk Next、Opus/Codec2、ADB 5555）；`a16-v0.1.3` 修复了 scrcpy/Codec2 音频（`/dev/dma_heap/system` 保持 0666、`app_process` 预载 ashmem 垫片），尚待临时 CT 复测。单个 Android 16 CT 约占用 35–39 个 loop 设备（用于 APEX 挂载），并发运行多个 CT 前请确认宿主机 `loop.max_loop` 上限充足。完整选项、硬件验收清单与限制见 [Android 16 Path B 重打包文档](docs/android-16-repack.md)。
+> **默认值与已知边界**：原生 `pve-create-redroid` 默认值仍保持 `unprivileged=1`、`gpu_mode=host`；Android 16 Path B 建议显式使用**特权模式（`0`）+ 静态 IPv4**（Path B 尚未包含 `0007`/`0008` DHCP 与 `0012`/`0013` 虚拟 Wi-Fi 补丁）。`a16-v0.1.2` 启动修复与运行时 `1.2.4`（`sys:mixed` + `/sys/devices/virtual/block` 挂载）已在真实 PVE 节点完成开机验收（Intel UHD 630 / GLES 3.2、Houdini 14、GApps、KitsuneMagisk Next、Opus/Codec2、ADB 5555）；`a16-v0.1.3` 修复了 scrcpy/Codec2 音频与 KitsuneMagisk（`/dev/dma_heap/system` 保持 0666、`app_process` 预载 ashmem 垫片、`/data` self bind-mount），已在 CT 110 本地验证，待重编模板复测。单个 Android 16 CT 约占用 35–39 个 loop 设备（用于 APEX 挂载），并发运行多个 CT 前请确认宿主机 `loop.max_loop` 上限充足。完整选项、硬件验收清单与限制见 [Android 16 Path B 重打包文档](docs/android-16-repack.md)。
 
 ---
 
@@ -227,7 +227,7 @@ lxc.init.cmd: /init androidboot.hardware=redroid androidboot.redroid_gpu_mode=gu
 | Android 版本 | API 级别 | x86_64 架构 | ARM64 架构 | 状态 |
 | :---: | :---: | :---: | :---: | :---: |
 | **Android 13** | API 33 | ✅ 官方支持 (支持非特权) | 🔄 规划中 | **验收范围见 v0.0.4 发布说明** |
-| **Android 16** | API 36 | ✅ 本 fork Path B 重打包（特权 + 静态 IP） | 🔄 规划中 | a16-v0.1.2 + 运行时 1.2.4 已真机 PVE 验收；a16-v0.1.3 音频修复待复测（[文档](docs/android-16-repack.md)） |
+| **Android 16** | API 36 | ✅ 本 fork Path B 重打包（特权 + 静态 IP） | 🔄 规划中 | a16-v0.1.2 + 运行时 1.2.4 已真机 PVE 验收；a16-v0.1.3 音频与 Magisk 修复待重编复测（[文档](docs/android-16-repack.md)） |
 | **Android 11** | API 30 | 🔄 适配中 | 🔄 规划中 | 极低内存挂机首选 |
 | **Android 14** | API 34 | 🔄 规划中 | 🔄 规划中 | 高版本兼容性首选 |
 | **Android 15** | API 35 | ⏳ 评估中 | ⏳ 评估中 | 前沿特性跟进 |

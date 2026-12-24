@@ -146,6 +146,7 @@ RUN set -eux; \
     sh /rc/patch-rc.sh /work; \
     grep -q 'symlink /dev/pts/ptmx /dev/ptmx' system/etc/init/hw/init.rc; \
     ! grep -q 'mount sysfs sysfs /sys remount rw nodev' system/etc/init/hw/init.rc; \
+    grep -q 'mount none /data /data bind' vendor/etc/init/redroid.common.rc; \
     grep -q 'chmod 0666 /dev/dma_heap/system' vendor/etc/init/redroid.common.rc; \
     ! grep -q 'chown system system /dev/dma_heap/system' vendor/etc/init/redroid.common.rc; \
     grep -q '"MaxActivationDepth": 0' system/etc/cgroups.json; \

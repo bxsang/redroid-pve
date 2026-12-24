@@ -135,7 +135,7 @@ sudo pve-create-redroid 205 192.168.100.205/24 192.168.100.1 6 6144 1024 32 \
   /var/lib/vz/template/cache/redroid16_x86_64_pve_template.tar.zst 0 host
 ```
 
-> **Defaults & Known Boundaries**: Native `pve-create-redroid` defaults remain `unprivileged=1` and `gpu_mode=host`. Android 16 Path B recommends explicit **Privileged LXC (`0`) + static IPv4** (DHCP patches `0007`/`0008` and virtual Wi-Fi patches `0012`/`0013` are not included in Path B yet). The `a16-v0.1.2` boot fixes and runtime `1.2.4` (`sys:mixed` + `/sys/devices/virtual/block`) are verified on real PVE hardware (Intel UHD 630 / GLES 3.2, Houdini 14, GApps, KitsuneMagisk Next, Opus/Codec2, ADB 5555); `a16-v0.1.3` adds the scrcpy/Codec2 audio fixes (`/dev/dma_heap/system` stays 0666, `app_process` preloads the ashmem shim) and awaits a temporary-CT retest. One Android 16 CT uses ~35–39 loop devices for APEX mounts; verify sufficient host loop capacity (`loop.max_loop`) before running multiple Android 16 CTs concurrently. See [Android 16 Path B repacking docs (Chinese)](docs/android-16-repack.md) for all options and the hardware checklist.
+> **Defaults & Known Boundaries**: Native `pve-create-redroid` defaults remain `unprivileged=1` and `gpu_mode=host`. Android 16 Path B recommends explicit **Privileged LXC (`0`) + static IPv4** (DHCP patches `0007`/`0008` and virtual Wi-Fi patches `0012`/`0013` are not included in Path B yet). The `a16-v0.1.2` boot fixes and runtime `1.2.4` (`sys:mixed` + `/sys/devices/virtual/block`) are verified on real PVE hardware (Intel UHD 630 / GLES 3.2, Houdini 14, GApps, KitsuneMagisk Next, Opus/Codec2, ADB 5555); `a16-v0.1.3` adds the scrcpy/Codec2 audio and KitsuneMagisk fixes (`/dev/dma_heap/system` stays 0666, `app_process` preloads the ashmem shim, `/data` self bind-mount), locally verified on CT 110 and awaiting a fresh template rebuild/retest. One Android 16 CT uses ~35–39 loop devices for APEX mounts; verify sufficient host loop capacity (`loop.max_loop`) before running multiple Android 16 CTs concurrently. See [Android 16 Path B repacking docs (Chinese)](docs/android-16-repack.md) for all options and the hardware checklist.
 
 ---
 
@@ -218,7 +218,7 @@ lxc.init.cmd: /init androidboot.hardware=redroid androidboot.redroid_gpu_mode=gu
 | Android Version | API Level | x86_64 | ARM64 | Status |
 | :---: | :---: | :---: | :---: | :---: |
 | **Android 13** | API 33 | ✅ Supported (Unprivileged) | 🔄 Planned | **See v0.0.4 acceptance scope** |
-| **Android 16** | API 36 | ✅ Fork Path B repack (Privileged + static IP) | 🔄 Planned | a16-v0.1.2 + runtime 1.2.4 verified on real PVE; a16-v0.1.3 audio fixes pending retest ([docs](docs/android-16-repack.md)) |
+| **Android 16** | API 36 | ✅ Fork Path B repack (Privileged + static IP) | 🔄 Planned | a16-v0.1.2 + runtime 1.2.4 verified on real PVE; a16-v0.1.3 audio & Magisk fixes pending rebuild/retest ([docs](docs/android-16-repack.md)) |
 | **Android 11** | API 30 | 🔄 Adapting | 🔄 Planned | Best for ultra-low memory |
 | **Android 14** | API 34 | 🔄 Planned | 🔄 Planned | Modern compatibility |
 | **Android 15** | API 35 | ⏳ Evaluating | ⏳ Evaluating | Cutting edge |

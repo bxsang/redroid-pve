@@ -48,6 +48,15 @@ PTMX_EARLY_INIT_BLOCK = """    # redroid-pve: pair /dev/ptmx with the devpts mou
     chmod 0666 /dev/pts/ptmx
 """
 
+# KitsuneMagisk 31024's check_data() skips post-fs-data unless /data appears as a
+# mountpoint in /proc/mounts. On LXC, /data is normally a directory on rootfs, so
+# magiskd skips reading trusted_cert from /sbin/stub.apk and uninstalls the manager
+# app on APK signature mismatch.
+DATA_MOUNT_EARLY_INIT_BLOCK = """    # redroid-pve: make /data a mountpoint in /proc/mounts so KitsuneMagisk's
+    # check_data() runs post-fs-data and trusts /sbin/stub.apk instead of uninstalling the app.
+    mount none /data /data bind
+"""
+
 
 def update_props(text: str, updates: dict[str, str | None]) -> str:
     """Set or delete key=value properties idempotently while preserving comments and order."""
@@ -172,13 +181,16 @@ def strip_non_net_proc_sys_writes(text: str) -> str:
 
 
 def patch_common_rc(text: str) -> str:
-    """Adapt redroid.common.rc for PVE. Keep /dev/dma_heap/system usable by Codec2.
+    """Adapt redroid.common.rc for PVE: dma_heap perms and /data mountpoint.
 
     /dev/dma_heap is bind-mounted from the PVE host, so the template's
     `chmod 0444 /dev/dma_heap/system` + `chown system system` degrades the host
     device itself to read-only (and changes its host owner). Codec2's Opus/AAC
     encoders then fail buffer allocation with NO_MEMORY. Keep it world-writable
     instead and leave the host-owned owner untouched.
+
+    Also bind-mount /data onto itself during early-init so KitsuneMagisk's
+    check_data() sees /data as a mountpoint and runs post-fs-data.
     """
     updated = strip_non_net_proc_sys_writes(text)
     lines: list[str] = []
@@ -195,7 +207,13 @@ def patch_common_rc(text: str) -> str:
         lines.append(line)
     if not chmod_0444 and not chmod_0666:
         raise ValueError("Expected 'chmod 0444 /dev/dma_heap/system' (or already patched) in redroid.common.rc")
-    return "\n".join(lines) + "\n"
+    result = "\n".join(lines) + "\n"
+    if "mount none /data /data bind" not in result:
+        header = "on early-init\n"
+        if header not in result:
+            raise ValueError("Expected 'on early-init' in redroid.common.rc")
+        result = result.replace(header, header + DATA_MOUNT_EARLY_INIT_BLOCK, 1)
+    return result
 
 
 def patch_init_rc(text: str) -> str:

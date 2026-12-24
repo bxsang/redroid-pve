@@ -82,14 +82,15 @@ sudo pve-create-redroid 205 192.168.100.205/24 192.168.100.1 6 6144 1024 32 \
 4. `/vendor/bin/post-fs-data.redroid.sh`：卸载重复 `/dev/pts` 后补 `chmod 0666 /dev/pts/ptmx`；`linkerconfig` 仅在 `/linkerconfig/ld.config.txt` 缺失或大小 ≤ 16 字节时作为回退执行，避免覆盖 `init` 已生成的配置。
 5. 运行时 `1.2.4`（`deploy/pve-configure-redroid.py` + `deploy/redroid-pve-hook.sh`）：取代 `1.2.3` 的全量 `sys:rw`。所有 CT 统一渲染 `lxc.mount.auto: proc:rw sys:mixed cgroup:rw`，特权 CT 仅在挂载 Hook 中将 `/sys/devices/virtual/block` 单独 bind-mount 为读写，满足 AOSP 16 `apexd` 写入 `/sys/block/loopN/queue/read_ahead_kb` 的需求，同时保持 CPU、PCI、kernel、物理磁盘及电源节点只读。
 
-## 音频修复（v0.1.3）
+## 音频与 KitsuneMagisk 修复（v0.1.3）
 
-`a16-v0.1.2` 上 `scrcpy` 默认 Opus 与 AAC 编码器均在 `native_start` 抛 `MediaCodec$CodecException`，logcat 报 `CCodecBufferChannel: [c2.android.opus.encoder] start: cannot allocate memory at all` / `NO_MEMORY`。根因与修法：
+`a16-v0.1.2` 上 `scrcpy` 默认 Opus 与 AAC 编码器均在 `native_start` 抛 `MediaCodec$CodecException`，logcat 报 `CCodecBufferChannel: [c2.android.opus.encoder] start: cannot allocate memory at all` / `NO_MEMORY`；同时 KitsuneMagisk Manager 在申请 root 时会被 `magiskd` 自动卸载。根因与修法：
 
 1. `/vendor/etc/init/redroid.common.rc`：把 `/dev/dma_heap/system` 的 `chmod 0444` 改为 `chmod 0666`，并删除 `chown system system /dev/dma_heap/system`。`/dev/dma_heap` 是从 PVE 宿主 bind-mount 进容器的设备节点，原来的 `chmod/chown` 会改到宿主设备本身（宿主 `/dev/dma_heap/system` 变成 0444），导致 Codec2 进程无法以 `O_RDWR` 打开。
-2. `/system/bin/app_process`：改为 `#!/system/bin/sh` 包装脚本，先 `export LD_PRELOAD=/system/lib64/libholtdroid_ashmem.so`，再 `exec /system/bin/app_process64 "$@"`；`app_process64` 本身保持不变，zygote 等仍由 init 直接拉起带全局 preload。原因是 `scrcpy-server` 通过 `adb shell ... app_process` 运行，子进程由 adbd 派生，既没有 zygote 的 `LD_PRELOAD`，adbd 又会剥离 shell 环境变量，导致 ashmem-memfd 兼容垫片缺失（`ashmem: ioctl(ASHMEM_GET_SIZE) ... no ashmem-memfd compat support`、`FMQ: mmap failed: 9`）。
+2. `/system/bin/app_process`：改为 `#!/system/bin/sh` 包装脚本，先 `export LD_PRELOAD=/system/lib64/libholtdroid_ashmem.so`（保留已有项且不重复），再 `exec /system/bin/app_process64 "$@"`；`app_process64` 本身保持不变，zygote 等仍由 init 直接拉起带全局 preload。原因是 `scrcpy-server` 通过 `adb shell ... app_process` 运行，子进程由 adbd 派生，既没有 zygote 的 `LD_PRELOAD`，adbd 又会剥离 shell 环境变量，导致 ashmem-memfd 兼容垫片缺失（`ashmem: ioctl(ASHMEM_GET_SIZE) ... no ashmem-memfd compat support`、`FMQ: mmap failed: 9`）。
+3. `/vendor/etc/init/redroid.common.rc`：在 `on early-init` 开头插入 `mount none /data /data bind`。KitsuneMagisk `31024` 守护进程的 `check_data()` 要求 `/data` 在 `/proc/mounts` 中是独立挂载点，否则跳过 `post-fs-data`、不读取 `/sbin/stub.apk` 的签名信任证书，在 Manager 申请 root 时报 `pkg: APK signature mismatch` 并自动调用 `pm_uninstall` 卸载应用。
 
-以上两项由 `build/android-16/tools/patch_props.py`（`common-rc`）与 `build/android-16/rc/app_process.sh` 在模板构建时自动写入，并由 `tests/test_build_a16.py` 覆盖；`a16-v0.1.3` 尚待在 PVE 上复测（Opus 与 AAC 录音）。
+以上三项由 `build/android-16/tools/patch_props.py`（`common-rc`）与 `build/android-16/rc/app_process.sh` 在模板构建时自动写入，并由 `tests/test_build_a16.py` 覆盖；以上本地修补已在 CT 110 验证（scrcpy 视频+Opus 音频、KitsuneMagisk Manager 与 root 均正常），待重编 `a16-v0.1.3` 模板后复测。
 
 ## 已知边界
 
@@ -97,4 +98,4 @@ sudo pve-create-redroid 205 192.168.100.205/24 192.168.100.1 6 6144 1024 32 \
 - 不含本仓库针对 AOSP 13 编译的 `0007`/`0008`（原生 DHCP）、`0010`/`0011`（蜂窝 RIL）、`0012`/`0013`（虚拟 Wi-Fi）及 `0014`/`0015`（`FLAG_SECURE` 绕过）补丁；DHCP 创建检查会正确拒绝此模板，请使用静态 IPv4。
 - 默认 `ro.enable.native.bridge.exec=0` / `exec64=0`，避免容器向宿主共享 `binfmt_misc` 注册 ARM 解释器；ARM APK 内 `.so` 仍正常通过 NativeBridge 运行，仅直接执行独立 ARM CLI 可执行文件不受支持。
 - 强反作弊/JNI Hook 加固应用在 x86 翻译层下仍可能闪退。
-- `a16-v0.1.2` 启动修复与运行时 `1.2.4`（收紧后的 `sys:mixed` + `/sys/devices/virtual/block` 方案）均已在真实 PVE 节点完成开机验收（Privileged CT + Intel UHD 630 / GLES 3.2、Houdini 14、GApps、KitsuneMagisk Next、Opus/Codec2、ADB 5555）；`a16-v0.1.3` 的音频修复（`dma_heap` 0666 与 `app_process` preload 包装脚本）尚待在 PVE 上复测。
+- `a16-v0.1.2` 启动修复与运行时 `1.2.4`（收紧后的 `sys:mixed` + `/sys/devices/virtual/block` 方案）均已在真实 PVE 节点完成开机验收（Privileged CT + Intel UHD 630 / GLES 3.2、Houdini 14、GApps、KitsuneMagisk Next、Opus/Codec2、ADB 5555）；`a16-v0.1.3` 的音频与 KitsuneMagisk 修复（`dma_heap` 0666、`app_process` preload 包装脚本、`/data` bind-mount）已在 CT 110 本地验证，待重编模板复测。

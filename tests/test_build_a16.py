@@ -114,7 +114,7 @@ class BuildA16ToolsTests(unittest.TestCase):
 
     def test_common_rc_patching(self):
         raw = (
-            "on boot\n"
+            "on early-init\n"
             "    write /proc/sys/kernel/sysrq 0\n"
             "    write /proc/sys/net/ipv4/ip_forward 1\n"
             "    chmod 0444 /dev/dma_heap/system\n"
@@ -123,12 +123,20 @@ class BuildA16ToolsTests(unittest.TestCase):
         out = patch_props.patch_common_rc(raw)
         self.assertNotIn("write /proc/sys/kernel/sysrq", out)
         self.assertIn("write /proc/sys/net/ipv4/ip_forward 1", out)
+        self.assertIn("    mount none /data /data bind\n", out)
+        self.assertLess(
+            out.index("    mount none /data /data bind\n"),
+            out.index("chmod 0666 /dev/dma_heap/system\n"),
+        )
         self.assertIn("chmod 0666 /dev/dma_heap/system\n", out)
         self.assertNotIn("chmod 0444 /dev/dma_heap/system", out)
         self.assertNotIn("chown system system /dev/dma_heap/system", out)
         self.assertEqual(out, patch_props.patch_common_rc(out))
+        self.assertEqual(out.count("mount none /data /data bind"), 1)
         with self.assertRaises(ValueError):
-            patch_props.patch_common_rc("on boot\n    start foo\n")
+            patch_props.patch_common_rc("on early-init\n    start foo\n")
+        with self.assertRaises(ValueError):
+            patch_props.patch_common_rc("on boot\n    chmod 0444 /dev/dma_heap/system\n")
 
     def test_app_process_wrapper(self):
         import os
